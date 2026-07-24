@@ -49,6 +49,7 @@
             <li><a class="dropdown-item" href="comunidade.php"><i class="bi bi-people me-2"></i>Comunidade de Preços</a></li>
             <li><a class="dropdown-item" href="importar.php"><i class="bi bi-upload me-2"></i>Importar Histórico</a></li>
             <li><a class="dropdown-item" href="combustivel.php"><i class="bi bi-fuel-pump me-2"></i>Etanol × Gasolina</a></li>
+            <li><a class="dropdown-item" href="viagem.php"><i class="bi bi-signpost-2 me-2"></i>Custo de Viagem</a></li>
             <?php if (($usuarioLogado['role'] ?? null) === 'admin'): ?>
             <li><a class="dropdown-item" href="gerenciador.php"><i class="bi bi-speedometer me-2"></i>Painel Administrativo</a></li>
             <?php endif; ?>
