@@ -1,0 +1,9 @@
+User-agent: *
+# Páginas públicas (preços por cidade) são indexáveis; a área logada não tem
+# conteúdo público (redireciona pro login), então focamos o rastreamento.
+Allow: /precos.php
+Allow: /precos_publico.php
+Disallow: /api/
+Disallow: /gerenciador.php
+
+Sitemap: https://pitstop.morenadoaco.com.br/sitemap.php
