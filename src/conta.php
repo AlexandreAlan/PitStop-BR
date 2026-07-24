@@ -4,7 +4,7 @@ require_once __DIR__ . '/config/bootstrap.php';
 
 $usuario = exigirLogin();
 
-$dadosStmt = $pdo->prepare('SELECT nome, email, criado_em, aceite_privacidade_em, meta_mensal FROM usuarios WHERE id = :id');
+$dadosStmt = $pdo->prepare('SELECT nome, email, criado_em, aceite_privacidade_em, meta_mensal, participa_comunidade FROM usuarios WHERE id = :id');
 $dadosStmt->execute([':id' => $usuario['id']]);
 $dadosUsuario = $dadosStmt->fetch();
 
@@ -33,6 +33,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'salvar_
         header('Location: conta.php');
         exit;
     }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'salvar_comunidade') {
+    csrfVerificarOuFalhar();
+
+    // Só entra na comunidade com o consentimento marcado explicitamente.
+    // Sair (checkbox desmarcado) é sempre permitido e apaga os reportes.
+    $participar = ($_POST['participa_comunidade'] ?? '') === '1';
+    definirParticipacaoComunidade($pdo, $usuario['id'], $participar);
+    $dadosUsuario['participa_comunidade'] = $participar ? 1 : 0;
+    flashSet('sucesso', $participar
+        ? 'Você entrou na comunidade de preços. Obrigado por contribuir!'
+        : 'Você saiu da comunidade de preços e seus reportes foram removidos.');
+    header('Location: conta.php');
+    exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'excluir_conta') {
@@ -135,6 +150,33 @@ require __DIR__ . '/includes/header.php';
 </div>
 <script src="assets/js/push.js"></script>
 <?php endif; ?>
+
+<?php $participaComunidade = (bool) ($dadosUsuario['participa_comunidade'] ?? false); ?>
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body p-4">
+        <h6 class="text-muted mb-1"><i class="bi bi-people me-1"></i>Comunidade de Preços</h6>
+        <p class="small text-muted mb-3">Participando, o preço/litro dos seus abastecimentos (nos postos
+        que você geolocalizar) entra, <strong>de forma anônima e sempre agregada</strong>, no mapa
+        "postos mais baratos perto de você" — e você passa a enxergar o dos outros também. Nunca
+        mostramos quem reportou, quando, nem ligamos um preço a você ou ao seu veículo. Você pode sair
+        quando quiser (e seus reportes são apagados). <a href="privacidade.php">Como funciona</a>.</p>
+
+        <form method="post" action="conta.php">
+            <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+            <input type="hidden" name="acao" value="salvar_comunidade">
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" role="switch" id="participaComunidade"
+                    name="participa_comunidade" value="1" <?= $participaComunidade ? 'checked' : '' ?>>
+                <label class="form-check-label" for="participaComunidade">
+                    <?= $participaComunidade ? 'Você está participando' : 'Participar da comunidade de preços' ?>
+                </label>
+            </div>
+            <button type="submit" class="btn <?= $participaComunidade ? 'btn-outline-secondary' : 'btn-primary' ?> w-100">
+                Salvar preferência
+            </button>
+        </form>
+    </div>
+</div>
 
 <div class="card shadow-sm border-0 border-danger-subtle">
     <div class="card-body p-4">
