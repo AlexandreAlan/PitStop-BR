@@ -102,7 +102,12 @@ acompanhar consumo (km/l) e gastos. Acesse em **https://pitstop.morenadoaco.com.
   **confirmação de preço em 1 toque** (botão de lápis em cada posto da lista): informe o preço atual
   estando no posto — funciona offline (entra na mesma fila de sincronização), com rate-limit e uma
   confirmação por posto/combustível/dia (a mais recente vence). Quem contribui ganha o selo de
-  gamificação **"Colaborador da Comunidade"** (a partir de 5 preços reportados)
+  gamificação **"Colaborador da Comunidade"** (a partir de 5 preços reportados). Além do app, há
+  **páginas públicas de preço por cidade** (`precos.php` = diretório, `precos_publico.php?cidade=<slug>`
+  = página da cidade), acessíveis **sem login** e renderizadas no servidor (indexáveis por buscadores,
+  com `robots.txt` + `sitemap.php`) — mostram o mesmo agregado anônimo/k-anonimizado e servem de porta
+  de entrada pra novos usuários. As cidades vêm de um catálogo curado (`cidades`, centro + raio), no
+  mesmo espírito do catálogo de modelos, sem geocoder externo
 - Conformidade com a LGPD: política de privacidade, aceite de consentimento obrigatório no
   cadastro/convite e exclusão definitiva da própria conta e dados (direito ao esquecimento)
 - Identidade visual própria (paleta laranja + teal, logo, favicons), com medidor (gauge) de
@@ -187,6 +192,8 @@ pitstop-br/
     ├── passaporte.php / passaporte_publico.php   # gerar/revogar o link público do veículo, e a página pública em si
     ├── postos.php / posto_excluir.php   # cadastro/favoritos de postos + geolocalização ("usar minha localização")
     ├── comunidade.php   # mapa colaborativo (lista): postos mais baratos perto de você (opt-in)
+    ├── precos.php / precos_publico.php   # páginas PÚBLICAS (sem login) de preço por cidade — SEO/aquisição
+    ├── sitemap.php   # sitemap XML das páginas públicas de preço (+ robots.txt na raiz de src/)
     ├── importar.php   # importação de histórico via CSV (preview linha a linha, pular ou abortar em erro)
     └── foto.php   # serve a foto de comprovante de um registro (BLOB, escopado ao dono/colaborador)
 ```
@@ -387,7 +394,16 @@ mesmo commit.
 ## Histórico de Versões
 
 > **Pendente de versão** (implementado e testado, aguardando o dono do projeto decidir quando dar
-> bump/lançar): **Comunidade de preços — Fase 2**. (1) Backfill ao entrar na comunidade — importa os
+> bump/lançar): **Comunidade de preços — Fase 3 (páginas públicas por cidade)**. Novo catálogo curado
+> `cidades` (centro + raio, seed em `db/migrations/0013_cidades.sql` — aplicar manualmente, contém
+> nomes com acento, use `SET NAMES utf8mb4` que já vai no arquivo). Páginas públicas sem login e
+> renderizadas no servidor: `precos.php` (diretório de cidades) e `precos_publico.php?cidade=<slug>`
+> (preços agregados/k-anonimizados da cidade, com CTA de cadastro), mais `sitemap.php` + `robots.txt`
+> pra indexação. `header.php` ganhou suporte a `meta description`/canonical/OG e link "voltar"
+> customizável. Coberto por 5 testes de integração novos (catálogo + agregação no centro da cidade) —
+> suíte total em 213 testes. **A Fase 2 (backfill, confirmar preço, selo) já foi lançada na v1.20.0.**
+>
+> _(histórico da Fase 2, já lançada:)_ **Comunidade de preços — Fase 2**. (1) Backfill ao entrar na comunidade — importa os
 > abastecimentos recentes (45 dias) de postos já geolocalizados, pra quem ativou depois de
 > geolocalizar não começar com o mapa vazio; (2) confirmação de preço em 1 toque
 > (`api/confirmar_preco.php`) — reporta o preço atual de um posto sem lançar abastecimento, funciona
