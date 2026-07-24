@@ -96,7 +96,13 @@ acompanhar consumo (km/l) e gastos. Acesse em **https://pitstop.morenadoaco.com.
   nem liga um preço a um veículo/conta. O usuário geolocaliza seus postos ("usar minha localização",
   em Meus Postos), o que os liga a um **estabelecimento canônico** compartilhado (dedup por
   proximidade ~60 m + nome normalizado, resolvendo "o mesmo posto cadastrado por 3 pessoas"). Sair
-  da comunidade apaga todos os reportes na hora
+  da comunidade apaga todos os reportes na hora. Ao **entrar** na comunidade, os abastecimentos
+  recentes (últimos 45 dias) em postos já geolocalizados são importados automaticamente (backfill),
+  pra não começar com o mapa vazio. Além do reporte automático a cada abastecimento, há a
+  **confirmação de preço em 1 toque** (botão de lápis em cada posto da lista): informe o preço atual
+  estando no posto — funciona offline (entra na mesma fila de sincronização), com rate-limit e uma
+  confirmação por posto/combustível/dia (a mais recente vence). Quem contribui ganha o selo de
+  gamificação **"Colaborador da Comunidade"** (a partir de 5 preços reportados)
 - Conformidade com a LGPD: política de privacidade, aceite de consentimento obrigatório no
   cadastro/convite e exclusão definitiva da própria conta e dados (direito ao esquecimento)
 - Identidade visual própria (paleta laranja + teal, logo, favicons), com medidor (gauge) de
@@ -144,6 +150,7 @@ pitstop-br/
     │   ├── registro.php    # POST idempotente (client_uuid) usado pela fila offline
     │   ├── lembrete.php    # POST idempotente (client_uuid) usado pela fila offline
     │   ├── comunidade_precos.php  # GET: postos com preço agregado (mediana + k-anonimato) perto de uma coordenada
+    │   ├── confirmar_preco.php    # POST: confirma o preço atual de um posto em 1 toque (opt-in, rate-limit, offline)
     │   └── versao.php      # versão + changelog em JSON (aviso de atualização)
     ├── assets/
     │   ├── css/brand.css   # identidade visual (paleta, header, bottom-nav, telas de auth)
@@ -380,19 +387,20 @@ mesmo commit.
 ## Histórico de Versões
 
 > **Pendente de versão** (implementado e testado, aguardando o dono do projeto decidir quando dar
-> bump/lançar): sete funcionalidades novas — passaporte do veículo (link público read-only via
-> token), compartilhamento de veículo entre contas, foto de comprovante nos registros (com suporte
-> offline), importação de histórico via CSV, postos de combustível (favoritos + comparação de
-> preço médio), benchmark anônimo de consumo e a **comunidade de preços** (mapa colaborativo
-> opt-in "postos mais baratos perto de você", entrega "lista primeiro", com mediana anônima +
-> k-anonimato). Ver `db/migrations/0007` a `0011` pro schema novo (precisa ser aplicado manualmente
-> antes do deploy, ver cada arquivo) e as seções acima (Funcionalidades, Estrutura de pastas,
-> Segurança aplicada) pro detalhe de cada uma. A suíte de testes cobre a comunidade: 16 testes
-> unitários (normalização de nome, Haversine, mediana, validação de coordenada) e 15 de integração
-> (canonicalização, gating do opt-in, k-anonimato, backfill e revogação).
+> bump/lançar): **Comunidade de preços — Fase 2**. (1) Backfill ao entrar na comunidade — importa os
+> abastecimentos recentes (45 dias) de postos já geolocalizados, pra quem ativou depois de
+> geolocalizar não começar com o mapa vazio; (2) confirmação de preço em 1 toque
+> (`api/confirmar_preco.php`) — reporta o preço atual de um posto sem lançar abastecimento, funciona
+> offline (mesma fila IndexedDB), com rate-limit por hora e dedup por posto/combustível/dia; (3)
+> selo de gamificação "Colaborador da Comunidade" (≥5 preços reportados). Ver
+> `db/migrations/0012_comunidade_confirmacao.sql` (coluna `origem` em `precos_comunidade`, aplicar
+> manualmente antes do deploy). Coberto por 9 testes de integração novos (confirmação, sanidade,
+> rate-limit, dedup, agregação por confirmação, backfill e selo) — suíte total em 208 testes.
 
 | Versão | Data       | Descrição                                                                 |
 |--------|------------|-----------------------------------------------------------------------------|
+| 1.19.0 | 2026-07-24 | **Comunidade de preços (Fase 1)**: mapa colaborativo "postos mais baratos perto de você", entrega "lista primeiro" (sem tiles/geocoder externo — usa `navigator.geolocation` + ordenação por distância no próprio banco). Participação opt-in (`usuarios.participa_comunidade`, consentimento carimbado), o preço/litro dos abastecimentos alimenta o mapa de forma anônima e agregada. Novas tabelas `estabelecimentos` (posto canônico, dedup por proximidade ~60m + nome normalizado) e `precos_comunidade` (reporte por abastecimento real, idempotente por `registro_id`); `postos` ganha `lat`/`lng`/`estabelecimento_id`. Agregação (`precosComunidadeProximos`) só expõe a mediana por posto+combustível, com k-anonimato (≥3 contas distintas em 45 dias) — `usuario_id` nunca sai no agregado. Geolocalização de posto em Meus Postos, nova tela `comunidade.php`, endpoint `api/comunidade_precos.php`. Migrações `0011`. Cobertura: 16 testes unitários + 15 de integração |
+| 1.18.0 | 2026-07-17 | Seis funcionalidades: passaporte do veículo (link público read-only via token não-adivinhável, só o hash no banco), compartilhamento de veículo entre contas (colaborador registra/vê o mesmo carro, `condicaoAcessoVeiculo()` passa a aceitar dono OU colaborador), foto de comprovante nos registros (BLOB no MySQL, validação de conteúdo real via `finfo`, compatível com o fluxo offline), importação de histórico via CSV (preview linha a linha), postos de combustível (favoritos + comparação de preço médio) e benchmark anônimo de consumo (agregado, k-anonimato de 5 veículos por segmento). Migrações `0007` a `0010` |
 | 1.17.2 | 2026-07-11 | Novo "Histórico de Abastecimentos" em `relatorios.php`: lista os últimos 50 abastecimentos (data, km, litros, valor) filtrados pelos mesmos filtros de veículo/período da página, com um selo verde/amarelo indicando se cada um foi tanque cheio ou complemento parcial. Diferente do gráfico "Evolução do Consumo" (que só mostra dado quando `calcularTrechosConsumo()` fecha um trecho entre dois tanques cheios), essa lista é o dado cru — sempre aparece, mesmo sem nenhum trecho fechado ainda |
 | 1.17.1 | 2026-07-11 | **Relatórios, segunda leva**: novo card "Consumo Médio" no topo (6 cards, grid 2×3 balanceado) — só quando o veículo é inequívoco (filtro ativo ou usuário com 1 só), mesmo critério da autonomia do dashboard. Doughnut "Para Onde Vai o Dinheiro" ganha o total formatado no centro (plugin inline no Chart.js, sem lib nova). Gráfico "Evolução do Consumo" passa a desenhar o consumo de fábrica (cidade/estrada) como linhas de referência tracejadas quando o veículo tem modelo vinculado, com legenda (2+ séries). Tabela de Comparação entre Veículos ganha destaque (cor + troféu) do melhor consumo e menor custo/km por linha, e uma linha de Km Rodado que faltava |
 | 1.17.0 | 2026-07-11 | **Conformidade LGPD**: `privacidade.php` reescrita por completo (base legal explícita, compartilhamento via push/CDN detalhado, retenção de dados técnicos, seção de cookies, histórico de versões da própria política). Novo `api/exportar_dados.php` (link em Minha Conta) — portabilidade de dados (Art. 18, V), baixa JSON com perfil/veículos/registros/lembretes do usuário, nunca inclui `senha_hash` nem dado de segurança. Novo `cron/limpar_dados_expirados.php` (rodando no loop horário do serviço `cron`) apaga `*_rate_limit` com mais de 48h e `verificacoes_email`/`redefinicoes_senha` com mais de 2 dias — minimização de retenção (Art. 6º, III); não mexe em `convites` (aparece como histórico pro usuário em `convidar.php`). Aviso de cookies informativo no primeiro acesso (`assets/js/cookies.js`, `localStorage`) — cookie de sessão é estritamente necessário, então é só informativo, não um opt-in |
