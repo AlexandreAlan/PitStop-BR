@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#ff6b35">
 <title><?= h($tituloPagina ?? 'PitStop BR') ?></title>
+<?php if (!empty($metaDescription)): ?>
+<meta name="description" content="<?= h($metaDescription) ?>">
+<meta property="og:title" content="<?= h($tituloPagina ?? 'PitStop BR') ?>">
+<meta property="og:description" content="<?= h($metaDescription) ?>">
+<meta property="og:type" content="website">
+<?php endif; ?>
+<?php if (!empty($canonicalUrl)): ?>
+<link rel="canonical" href="<?= h($canonicalUrl) ?>">
+<?php endif; ?>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon-16.png">
 <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
@@ -24,7 +33,7 @@
 <?php else: ?>
 <header class="header-dark">
     <?php if (!empty($mostrarVoltar)): ?>
-    <a href="index.php" class="voltar"><i class="bi bi-arrow-left"></i></a>
+    <a href="<?= h($voltarHref ?? 'index.php') ?>" class="voltar"><i class="bi bi-arrow-left"></i></a>
     <?php endif; ?>
     <img src="assets/img/logo-mark.svg" class="brand-logo" alt="">
     <h1 class="h4 mb-0 text-center brand-wordmark">Pit<span class="brand-wordmark-accent">Stop</span> BR</h1>
