@@ -547,6 +547,123 @@ function calcularConquistas(PDO $pdo, int $usuarioId): array
     ];
 }
 
+const RETROSPECTIVA_MESES = [
+    1 => 'Janeiro', 2 => 'Fevereiro', 3 => 'Março', 4 => 'Abril', 5 => 'Maio', 6 => 'Junho',
+    7 => 'Julho', 8 => 'Agosto', 9 => 'Setembro', 10 => 'Outubro', 11 => 'Novembro', 12 => 'Dezembro',
+];
+
+/**
+ * Retrospectiva anual ("Wrapped"): consolida, para um ano, os números de
+ * TODOS os veículos que o usuário acessa (dono ou colaborador). Só agrega o
+ * que já existe em `registros` — nenhuma tabela nova. Reusa o mesmo escopo de
+ * acesso (condicaoAcessoVeiculo) e o cálculo de consumo por trechos
+ * (calcularTrechosConsumo) do resto do app, então os números batem com os
+ * relatórios. Retorna 'tem_dados' => false quando o ano está vazio.
+ */
+function calcularRetrospectiva(PDO $pdo, int $usuarioId, int $ano): array
+{
+    $cond = condicaoAcessoVeiculo('v');
+
+    // Totais do ano: gasto, nº de abastecimentos e litros.
+    $stmt = $pdo->prepare(
+        "SELECT COALESCE(SUM(r.valor_pago), 0) AS gasto,
+                COALESCE(SUM(r.tipo_registro = 'Abastecimento'), 0) AS abastecimentos,
+                COALESCE(SUM(r.litros), 0) AS litros
+         FROM registros r INNER JOIN veiculos v ON v.id = r.veiculo_id
+         WHERE {$cond} AND YEAR(r.data) = :ano"
+    );
+    bindAcessoVeiculo($stmt, $usuarioId);
+    $stmt->bindValue(':ano', $ano, PDO::PARAM_INT);
+    $stmt->execute();
+    $totais = $stmt->fetch();
+
+    // Gasto do ano anterior, pra comparação.
+    $stmt = $pdo->prepare(
+        "SELECT COALESCE(SUM(r.valor_pago), 0)
+         FROM registros r INNER JOIN veiculos v ON v.id = r.veiculo_id
+         WHERE {$cond} AND YEAR(r.data) = :ano"
+    );
+    bindAcessoVeiculo($stmt, $usuarioId);
+    $stmt->bindValue(':ano', $ano - 1, PDO::PARAM_INT);
+    $stmt->execute();
+    $gastoAnterior = (float) $stmt->fetchColumn();
+
+    // Km rodado (delta de odômetro por veículo, dentro do ano).
+    $stmt = $pdo->prepare(
+        "SELECT COALESCE(SUM(GREATEST(delta, 0)), 0) FROM (
+            SELECT r.km_atual - LAG(r.km_atual) OVER (PARTITION BY r.veiculo_id ORDER BY r.km_atual) AS delta
+            FROM registros r INNER JOIN veiculos v ON v.id = r.veiculo_id
+            WHERE {$cond} AND YEAR(r.data) = :ano
+         ) t WHERE delta IS NOT NULL"
+    );
+    bindAcessoVeiculo($stmt, $usuarioId);
+    $stmt->bindValue(':ano', $ano, PDO::PARAM_INT);
+    $stmt->execute();
+    $kmRodado = (int) $stmt->fetchColumn();
+
+    // Mês que mais gastou.
+    $stmt = $pdo->prepare(
+        "SELECT MONTH(r.data) AS mes, SUM(r.valor_pago) AS total
+         FROM registros r INNER JOIN veiculos v ON v.id = r.veiculo_id
+         WHERE {$cond} AND YEAR(r.data) = :ano
+         GROUP BY mes ORDER BY total DESC LIMIT 1"
+    );
+    bindAcessoVeiculo($stmt, $usuarioId);
+    $stmt->bindValue(':ano', $ano, PDO::PARAM_INT);
+    $stmt->execute();
+    $mesTopRow = $stmt->fetch();
+    $mesTop = $mesTopRow ? [
+        'label' => RETROSPECTIVA_MESES[(int) $mesTopRow['mes']] ?? '',
+        'total' => (float) $mesTopRow['total'],
+    ] : null;
+
+    // Gasto por categoria (combustível / manutenção / despesas).
+    $stmt = $pdo->prepare(
+        "SELECT CASE r.tipo_registro
+                    WHEN 'Abastecimento' THEN 'Combustível'
+                    WHEN 'Manutencao' THEN 'Manutenção'
+                    ELSE 'Despesas' END AS categoria,
+                SUM(r.valor_pago) AS total
+         FROM registros r INNER JOIN veiculos v ON v.id = r.veiculo_id
+         WHERE {$cond} AND YEAR(r.data) = :ano
+         GROUP BY categoria ORDER BY total DESC"
+    );
+    bindAcessoVeiculo($stmt, $usuarioId);
+    $stmt->bindValue(':ano', $ano, PDO::PARAM_INT);
+    $stmt->execute();
+    $porCategoria = $stmt->fetchAll();
+
+    // Consumo médio do ano: junta os trechos de todos os veículos acessíveis.
+    $veiculosStmt = $pdo->prepare("SELECT v.id FROM veiculos v WHERE {$cond}");
+    bindAcessoVeiculo($veiculosStmt, $usuarioId);
+    $veiculosStmt->execute();
+    $consumos = [];
+    foreach ($veiculosStmt->fetchAll(PDO::FETCH_COLUMN) as $veiculoId) {
+        $trechos = calcularTrechosConsumo($pdo, $usuarioId, (int) $veiculoId, "{$ano}-01-01", "{$ano}-12-31");
+        foreach ($trechos as $t) {
+            $consumos[] = $t['consumo'];
+        }
+    }
+    $consumoMedio = $consumos ? round(array_sum($consumos) / count($consumos), 1) : null;
+
+    $gasto = (float) $totais['gasto'];
+    $variacao = $gastoAnterior > 0 ? (int) round((($gasto - $gastoAnterior) / $gastoAnterior) * 100) : null;
+
+    return [
+        'ano'              => $ano,
+        'tem_dados'        => ((int) $totais['abastecimentos'] > 0 || $gasto > 0),
+        'gasto'            => $gasto,
+        'gasto_anterior'   => $gastoAnterior,
+        'variacao_pct'     => $variacao,
+        'km_rodado'        => $kmRodado,
+        'abastecimentos'   => (int) $totais['abastecimentos'],
+        'litros'           => round((float) $totais['litros'], 2),
+        'consumo_medio'    => $consumoMedio,
+        'mes_maior_gasto'  => $mesTop,
+        'por_categoria'    => $porCategoria,
+    ];
+}
+
 // --- Compartilhamento de veículo entre contas -------------------------------
 // Um veículo continua tendo um único dono (veiculos.usuario_id) — quem pode
 // editar/excluir o veículo, gerenciar o passaporte (link público) e
