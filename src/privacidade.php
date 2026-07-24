@@ -77,11 +77,13 @@ require __DIR__ . '/includes/header.php';
             uma CDN (jsDelivr) — o navegador faz esse download direto, sem passar nenhum dado seu
             por lá; o arquivo baixado é verificado por hash (SRI) pra garantir que não foi alterado.</li>
         <li><strong>Comunidade de preços (só se você ativar):</strong> os preços que você reporta são
-            mostrados a outros usuários apenas de forma <strong>agregada</strong> (a mediana dos
-            preços recentes de cada posto) e com <strong>k-anonimato</strong> — um posto só aparece no
-            mapa quando há reportes de várias contas diferentes, nunca de uma só. Nunca mostramos quem
-            reportou, quando cada pessoa reportou, nem ligamos um preço à sua conta ou ao seu veículo.
-            Nenhum dado individual seu (localização, horário, veículo) é exposto a outros usuários.</li>
+            mostrados apenas de forma <strong>agregada</strong> (a mediana dos preços recentes de cada
+            posto) e com <strong>k-anonimato</strong> — um posto só aparece quando há reportes de
+            várias contas diferentes, nunca de uma só. Esse agregado anônimo também alimenta
+            <strong>páginas públicas de preço por cidade</strong> (acessíveis sem login, pra ajudar
+            qualquer pessoa a achar o posto mais barato). Em nenhum dos dois casos mostramos quem
+            reportou, quando cada pessoa reportou, nem ligamos um preço à sua conta ou ao seu veículo:
+            nenhum dado individual seu (localização, horário, veículo) é exposto.</li>
     </ul>
 
     <h6 class="mt-4">5. Retenção e exclusão</h6>
