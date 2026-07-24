@@ -57,6 +57,11 @@ acompanhar consumo (km/l) e gastos. Acesse em **https://pitstop.morenadoaco.com.
   o fim do mês no ritmo atual
 - Calculadora Etanol × Gasolina (regra dos 70%, com limiar ajustável) pra saber na hora qual
   combustível compensa mais
+- **Calculadora de custo de viagem** (`viagem.php`): estima litros e custo de uma viagem a partir da
+  distância (digitada ou calculada em linha reta entre duas cidades do catálogo, via Haversine no
+  cliente), do seu consumo médio (prefixado com a última média do veículo, editável) e de um preço
+  por litro (prefixado com a média que você paga, `mediaPrecoLitroUsuario()`, editável). Mostra também
+  em quantos tanques cheios dá. Cálculo ao vivo no cliente (`assets/js/viagem.js`), sem schema novo
 - Relatórios com gráficos (Chart.js): gasto por mês, km rodado por mês, evolução do consumo e
   distribuição do gasto por categoria (combustível, manutenção, cada tipo de despesa), cards de
   gasto total, custo por km, gasto médio por dia e preço médio por litro, atalhos de período (este
@@ -192,6 +197,7 @@ pitstop-br/
     ├── passaporte.php / passaporte_publico.php   # gerar/revogar o link público do veículo, e a página pública em si
     ├── postos.php / posto_excluir.php   # cadastro/favoritos de postos + geolocalização ("usar minha localização")
     ├── comunidade.php   # mapa colaborativo (lista): postos mais baratos perto de você (opt-in)
+    ├── viagem.php   # calculadora de custo de viagem (distância × consumo × preço, cálculo no cliente)
     ├── precos.php / precos_publico.php   # páginas PÚBLICAS (sem login) de preço por cidade — SEO/aquisição
     ├── sitemap.php   # sitemap XML das páginas públicas de preço (+ robots.txt na raiz de src/)
     ├── importar.php   # importação de histórico via CSV (preview linha a linha, pular ou abortar em erro)
