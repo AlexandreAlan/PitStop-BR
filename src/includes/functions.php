@@ -743,7 +743,7 @@ function colaboradoresVeiculo(PDO $pdo, int $veiculoId): array
 function listarPostos(PDO $pdo, int $usuarioId): array
 {
     $stmt = $pdo->prepare(
-        'SELECT id, nome, localizacao, favorito FROM postos
+        'SELECT id, nome, localizacao, favorito, estabelecimento_id FROM postos
          WHERE usuario_id = :usuario_id ORDER BY favorito DESC, nome'
     );
     $stmt->execute([':usuario_id' => $usuarioId]);
@@ -851,6 +851,372 @@ function precoMedioPorPosto(PDO $pdo, int $usuarioId, ?int $veiculoId, ?string $
     $stmt->execute();
 
     return $stmt->fetchAll();
+}
+
+// ---------------------------------------------------------------------------
+// Comunidade de preços (mapa colaborativo, entrega "lista primeiro")
+// ---------------------------------------------------------------------------
+// Transforma abastecimentos reais (preço = valor_pago / litros) de usuários
+// OPT-IN num dado coletivo: "postos mais baratos perto de você". Tudo que sai
+// pra fora é agregado (mediana) e passa pelo mesmo k-anonimato do benchmark
+// de consumo — nunca revela QUEM reportou, QUANDO por quem, nem liga o preço
+// a um veículo/conta. Ver db/migrations/0011_comunidade.sql.
+
+const COMUNIDADE_MIN_REPORTANTES = 3;   // k-anonimato: nº mínimo de CONTAS distintas por posto+combustível antes de exibir qualquer preço
+const COMUNIDADE_JANELA_DIAS      = 45;  // só preços reportados nos últimos N dias entram no agregado (frescor)
+const COMUNIDADE_DEDUP_METROS     = 60;  // dois postos a menos disso, com o mesmo nome normalizado, são o MESMO estabelecimento
+const COMUNIDADE_RAIO_PADRAO_KM   = 15;  // raio de busca padrão da lista "perto de você"
+const COMUNIDADE_PRECO_MIN        = 0.50; // R$/L — guarda de sanidade na entrada (rejeita lixo)
+const COMUNIDADE_PRECO_MAX        = 30.0; // R$/L
+
+/** Normaliza o nome de um posto pra dedup: minúsculo, sem acento, espaços colapsados. */
+function normalizarNomePosto(string $nome): string
+{
+    $nome = mb_strtolower(trim($nome), 'UTF-8');
+    $semAcento = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $nome);
+    if ($semAcento !== false) {
+        $nome = $semAcento;
+    }
+    $nome = preg_replace('/[^a-z0-9 ]+/', ' ', $nome) ?? $nome;
+    $nome = preg_replace('/\s+/', ' ', $nome) ?? $nome;
+    return trim($nome);
+}
+
+/** Distância em km entre duas coordenadas (Haversine). Puro, testável. */
+function distanciaKm(float $lat1, float $lng1, float $lat2, float $lng2): float
+{
+    $r = 6371.0; // raio médio da Terra em km
+    $dLat = deg2rad($lat2 - $lat1);
+    $dLng = deg2rad($lng2 - $lng1);
+    $a = sin($dLat / 2) ** 2
+        + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) ** 2;
+    return $r * 2 * atan2(sqrt($a), sqrt(1 - $a));
+}
+
+/** Mediana de uma lista de números. Puro, testável. Assume lista não vazia. */
+function medianaFloat(array $valores): float
+{
+    sort($valores, SORT_NUMERIC);
+    $n = count($valores);
+    $meio = intdiv($n, 2);
+    if ($n % 2 === 1) {
+        return (float) $valores[$meio];
+    }
+    return ((float) $valores[$meio - 1] + (float) $valores[$meio]) / 2;
+}
+
+/** Coordenada plausível (não é (0,0) nem fora do globo). */
+function coordenadaValida(float $lat, float $lng): bool
+{
+    if ($lat === 0.0 && $lng === 0.0) {
+        return false;
+    }
+    return $lat >= -90.0 && $lat <= 90.0 && $lng >= -180.0 && $lng <= 180.0;
+}
+
+/**
+ * Resolve (ou cria) o estabelecimento canônico pra um posto geolocalizado:
+ * procura um já existente a até COMUNIDADE_DEDUP_METROS com o mesmo nome
+ * normalizado; se achar, reusa (funde os "3 postos iguais" num só); senão,
+ * cria. Conservador de propósito — nomes diferentes no mesmo ponto viram
+ * estabelecimentos separados (melhor duplicar que fundir postos distintos).
+ */
+function resolverEstabelecimento(PDO $pdo, float $lat, float $lng, string $nome): int
+{
+    $normalizado = normalizarNomePosto($nome);
+    $nomeExibicao = mb_substr(trim($nome), 0, 100, 'UTF-8');
+
+    // Bounding box de ~60 m só pra pré-filtrar pelo índice de latitude; a
+    // distância real é conferida com Haversine abaixo.
+    $dGraus = (COMUNIDADE_DEDUP_METROS / 1000.0) / 111.0;
+    $stmt = $pdo->prepare(
+        'SELECT id, lat, lng FROM estabelecimentos
+         WHERE nome_normalizado = :norm
+           AND lat BETWEEN :lat_min AND :lat_max
+           AND lng BETWEEN :lng_min AND :lng_max'
+    );
+    $stmt->execute([
+        ':norm'    => $normalizado,
+        ':lat_min' => $lat - $dGraus,
+        ':lat_max' => $lat + $dGraus,
+        ':lng_min' => $lng - $dGraus,
+        ':lng_max' => $lng + $dGraus,
+    ]);
+
+    foreach ($stmt->fetchAll() as $cand) {
+        $dist = distanciaKm($lat, $lng, (float) $cand['lat'], (float) $cand['lng']);
+        if ($dist * 1000.0 <= COMUNIDADE_DEDUP_METROS) {
+            return (int) $cand['id'];
+        }
+    }
+
+    $insere = $pdo->prepare(
+        'INSERT INTO estabelecimentos (nome_normalizado, nome_exibicao, lat, lng)
+         VALUES (:norm, :exib, :lat, :lng)'
+    );
+    $insere->execute([
+        ':norm' => $normalizado,
+        ':exib' => $nomeExibicao,
+        ':lat'  => $lat,
+        ':lng'  => $lng,
+    ]);
+    return (int) $pdo->lastInsertId();
+}
+
+/** True se a conta optou por participar da comunidade de preços. */
+function usuarioParticipaComunidade(PDO $pdo, int $usuarioId): bool
+{
+    $stmt = $pdo->prepare('SELECT participa_comunidade FROM usuarios WHERE id = :id');
+    $stmt->execute([':id' => $usuarioId]);
+    return (bool) $stmt->fetchColumn();
+}
+
+/**
+ * Liga/desliga a participação na comunidade. Ao LIGAR, registra o
+ * consentimento (comunidade_aceite_em) pra trilha LGPD. Ao DESLIGAR, apaga
+ * TODOS os reportes de preço da conta (direito de revogar o compartilhamento).
+ */
+function definirParticipacaoComunidade(PDO $pdo, int $usuarioId, bool $participar): void
+{
+    if ($participar) {
+        $stmt = $pdo->prepare(
+            'UPDATE usuarios SET participa_comunidade = 1, comunidade_aceite_em = NOW() WHERE id = :id'
+        );
+        $stmt->execute([':id' => $usuarioId]);
+        return;
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE FROM precos_comunidade WHERE usuario_id = :id')
+            ->execute([':id' => $usuarioId]);
+        $pdo->prepare('UPDATE usuarios SET participa_comunidade = 0, comunidade_aceite_em = NULL WHERE id = :id')
+            ->execute([':id' => $usuarioId]);
+        $pdo->commit();
+    } catch (\Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
+
+/**
+ * Registra o preço de UM abastecimento na comunidade, se aplicável. Só age
+ * quando: a conta é opt-in; o registro é um Abastecimento com litros/valor/
+ * combustível; o posto usado é DESTE usuário e está geolocalizado (tem
+ * estabelecimento_id); e o preço passa na guarda de sanidade. Idempotente por
+ * registro_id (INSERT IGNORE) — replay da fila offline nunca duplica.
+ */
+function registrarPrecoComunidadePorRegistro(PDO $pdo, int $usuarioId, int $registroId): void
+{
+    if (!usuarioParticipaComunidade($pdo, $usuarioId)) {
+        return;
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT r.id, r.combustivel, r.litros, r.valor_pago, r.data, p.estabelecimento_id
+         FROM registros r
+         INNER JOIN postos p ON p.id = r.posto_id AND p.usuario_id = :usuario_id
+         WHERE r.id = :registro_id
+           AND r.tipo_registro = 'Abastecimento'
+           AND r.litros IS NOT NULL AND r.litros > 0
+           AND r.combustivel IS NOT NULL
+           AND p.estabelecimento_id IS NOT NULL"
+    );
+    $stmt->execute([':usuario_id' => $usuarioId, ':registro_id' => $registroId]);
+    $reg = $stmt->fetch();
+    if (!$reg) {
+        return;
+    }
+
+    $preco = round((float) $reg['valor_pago'] / (float) $reg['litros'], 3);
+    if ($preco < COMUNIDADE_PRECO_MIN || $preco > COMUNIDADE_PRECO_MAX) {
+        return; // guarda de sanidade: preço/L absurdo não entra no agregado
+    }
+
+    $insere = $pdo->prepare(
+        'INSERT IGNORE INTO precos_comunidade
+             (estabelecimento_id, usuario_id, combustivel, preco, registro_id, reportado_em)
+         VALUES (:estab, :usuario, :combustivel, :preco, :registro, :data)'
+    );
+    $insere->execute([
+        ':estab'       => (int) $reg['estabelecimento_id'],
+        ':usuario'     => $usuarioId,
+        ':combustivel' => $reg['combustivel'],
+        ':preco'       => $preco,
+        ':registro'    => (int) $reg['id'],
+        ':data'        => $reg['data'],
+    ]);
+}
+
+/**
+ * Geolocaliza um posto do usuário ("usar minha localização"): grava lat/lng,
+ * resolve/cria o estabelecimento canônico e vincula. Se a conta for opt-in,
+ * faz backfill dos abastecimentos recentes desse posto (últimos
+ * COMUNIDADE_JANELA_DIAS dias) na comunidade, pra não começar do zero.
+ */
+function geolocalizarPosto(PDO $pdo, int $usuarioId, int $postoId, float $lat, float $lng): array
+{
+    if (!coordenadaValida($lat, $lng)) {
+        return ['ok' => false, 'erro' => 'Coordenada inválida.'];
+    }
+
+    $stmt = $pdo->prepare('SELECT id, nome FROM postos WHERE id = :id AND usuario_id = :usuario_id');
+    $stmt->execute([':id' => $postoId, ':usuario_id' => $usuarioId]);
+    $posto = $stmt->fetch();
+    if (!$posto) {
+        return ['ok' => false, 'erro' => 'Posto não encontrado.'];
+    }
+
+    $estabelecimentoId = resolverEstabelecimento($pdo, $lat, $lng, (string) $posto['nome']);
+
+    $upd = $pdo->prepare(
+        'UPDATE postos SET lat = :lat, lng = :lng, estabelecimento_id = :estab
+         WHERE id = :id AND usuario_id = :usuario_id'
+    );
+    $upd->execute([
+        ':lat'        => $lat,
+        ':lng'        => $lng,
+        ':estab'      => $estabelecimentoId,
+        ':id'         => $postoId,
+        ':usuario_id' => $usuarioId,
+    ]);
+
+    if (usuarioParticipaComunidade($pdo, $usuarioId)) {
+        $recentes = $pdo->prepare(
+            "SELECT r.id FROM registros r
+             WHERE r.posto_id = :posto_id AND r.tipo_registro = 'Abastecimento'
+               AND r.data >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)"
+        );
+        $recentes->bindValue(':posto_id', $postoId, PDO::PARAM_INT);
+        $recentes->bindValue(':dias', COMUNIDADE_JANELA_DIAS, PDO::PARAM_INT);
+        $recentes->execute();
+        foreach ($recentes->fetchAll(PDO::FETCH_COLUMN) as $registroId) {
+            registrarPrecoComunidadePorRegistro($pdo, $usuarioId, (int) $registroId);
+        }
+    }
+
+    return ['ok' => true, 'estabelecimento_id' => $estabelecimentoId];
+}
+
+/**
+ * Lista os postos com preço agregado perto de uma coordenada. Sempre
+ * agregado (mediana) e com k-anonimato: um par posto+combustível só aparece
+ * com pelo menos COMUNIDADE_MIN_REPORTANTES contas DISTINTAS reportando nos
+ * últimos COMUNIDADE_JANELA_DIAS dias — senão a "mediana" viraria, na
+ * prática, o preço de uma pessoa só. Nunca expõe usuario_id nem data por
+ * pessoa. Ordena por combustível pedido (mais barato) ou por distância.
+ */
+function precosComunidadeProximos(
+    PDO $pdo,
+    float $lat,
+    float $lng,
+    ?string $combustivel = null,
+    float $raioKm = COMUNIDADE_RAIO_PADRAO_KM,
+    int $limite = 30
+): array {
+    if (!coordenadaValida($lat, $lng)) {
+        return [];
+    }
+
+    // Bounding box (retângulo) pra pré-filtrar pelo índice; o raio circular
+    // real é aplicado depois via Haversine.
+    $dLat = $raioKm / 111.0;
+    $cosLat = cos(deg2rad($lat));
+    $dLng = $raioKm / (111.0 * ($cosLat != 0.0 ? abs($cosLat) : 1e-6));
+
+    $stmt = $pdo->prepare(
+        'SELECT pc.estabelecimento_id, e.nome_exibicao, e.bandeira, e.lat, e.lng,
+                pc.combustivel, pc.preco, pc.usuario_id, pc.reportado_em
+         FROM precos_comunidade pc
+         INNER JOIN estabelecimentos e ON e.id = pc.estabelecimento_id
+         WHERE e.lat BETWEEN :lat_min AND :lat_max
+           AND e.lng BETWEEN :lng_min AND :lng_max
+           AND pc.reportado_em >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)'
+    );
+    $stmt->bindValue(':lat_min', $lat - $dLat);
+    $stmt->bindValue(':lat_max', $lat + $dLat);
+    $stmt->bindValue(':lng_min', $lng - $dLng);
+    $stmt->bindValue(':lng_max', $lng + $dLng);
+    $stmt->bindValue(':dias', COMUNIDADE_JANELA_DIAS, PDO::PARAM_INT);
+    $stmt->execute();
+
+    // Agrupa em memória por estabelecimento -> combustível.
+    $grupos = [];
+    foreach ($stmt->fetchAll() as $linha) {
+        $eid = (int) $linha['estabelecimento_id'];
+        $comb = (string) $linha['combustivel'];
+        if (!isset($grupos[$eid])) {
+            $grupos[$eid] = [
+                'nome'      => $linha['nome_exibicao'],
+                'bandeira'  => $linha['bandeira'],
+                'lat'       => (float) $linha['lat'],
+                'lng'       => (float) $linha['lng'],
+                'combs'     => [],
+            ];
+        }
+        $grupos[$eid]['combs'][$comb][] = [
+            'preco'    => (float) $linha['preco'],
+            'usuario'  => (int) $linha['usuario_id'],
+            'data'     => (string) $linha['reportado_em'],
+        ];
+    }
+
+    $resultado = [];
+    foreach ($grupos as $eid => $g) {
+        $dist = distanciaKm($lat, $lng, $g['lat'], $g['lng']);
+        if ($dist > $raioKm) {
+            continue; // fora do raio circular real
+        }
+
+        $combustiveis = [];
+        foreach ($g['combs'] as $comb => $reportes) {
+            $contasDistintas = count(array_unique(array_column($reportes, 'usuario')));
+            if ($contasDistintas < COMUNIDADE_MIN_REPORTANTES) {
+                continue; // k-anonimato: amostra pequena demais, não expõe
+            }
+            $combustiveis[] = [
+                'combustivel'   => $comb,
+                'preco_mediano' => round(medianaFloat(array_column($reportes, 'preco')), 3),
+                'reportantes'   => $contasDistintas,
+                'atualizado_em' => max(array_column($reportes, 'data')),
+            ];
+        }
+
+        if (!$combustiveis) {
+            continue;
+        }
+
+        // Filtro por combustível pedido: só mantém postos que o têm.
+        if ($combustivel !== null) {
+            $combustiveis = array_values(array_filter(
+                $combustiveis,
+                static fn(array $c): bool => $c['combustivel'] === $combustivel
+            ));
+            if (!$combustiveis) {
+                continue;
+            }
+        }
+
+        $resultado[] = [
+            'estabelecimento_id' => $eid,
+            'nome'               => $g['nome'],
+            'bandeira'           => $g['bandeira'],
+            'distancia_km'       => round($dist, 1),
+            'combustiveis'       => $combustiveis,
+        ];
+    }
+
+    // Ordena: se pediu um combustível, do mais barato pro mais caro; senão,
+    // do mais perto pro mais longe.
+    if ($combustivel !== null) {
+        usort($resultado, static fn(array $a, array $b): int
+            => $a['combustiveis'][0]['preco_mediano'] <=> $b['combustiveis'][0]['preco_mediano']);
+    } else {
+        usort($resultado, static fn(array $a, array $b): int
+            => $a['distancia_km'] <=> $b['distancia_km']);
+    }
+
+    return array_slice($resultado, 0, $limite);
 }
 
 const COMBUSTIVEIS_PERMITIDOS = ['Gasolina Comum', 'Gasolina Aditivada', 'Etanol', 'Diesel', 'GNV', 'Outro'];
