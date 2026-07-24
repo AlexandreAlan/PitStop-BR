@@ -87,7 +87,11 @@
         });
     }
 
-    const ENDPOINTS = { registro: '/api/registro.php', lembrete: '/api/lembrete.php' };
+    const ENDPOINTS = {
+        registro: '/api/registro.php',
+        lembrete: '/api/lembrete.php',
+        confirmacao_preco: '/api/confirmar_preco.php',
+    };
 
     /**
      * Tenta enviar cada item pendente, em ordem. Item com erro de validação
