@@ -41,6 +41,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($resultado['ok']) {
         $inserido = inserirRegistro($pdo, $resultado['valores']);
         detectarAnomaliasRegistro($pdo, $usuario['id'], $resultado['valores'], $inserido['id']);
+        // Comunidade de preços: só age se a conta for opt-in e o posto usado
+        // estiver geolocalizado — caso contrário, não faz nada (ver a função).
+        registrarPrecoComunidadePorRegistro($pdo, $usuario['id'], $inserido['id']);
 
         $mensagem = 'Registro salvo com sucesso.';
         $fotoBase64 = (string) ($_POST['foto_base64'] ?? '');
