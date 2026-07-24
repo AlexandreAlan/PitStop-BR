@@ -7,9 +7,13 @@ declare(strict_types=1);
  * é o que aparece pro usuário no aviso de atualização (não é o CHANGELOG
  * técnico do README).
  */
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.22.0';
 
 const APP_CHANGELOG = [
+    [
+        'versao'  => '1.22.0',
+        'resumo'  => 'Três novidades! (1) Retrospectiva: veja o resumo do seu ano em números (quanto gastou, km rodados, seu km/l, para onde foi o dinheiro) e compartilhe — no menu da conta. (2) Custo de Viagem: descubra quanto vai gastar de combustível numa viagem, informando a distância (ou escolhendo duas cidades) — usa o seu consumo real. (3) Previsão de Manutenção: pelo seu ritmo de uso, o app estima a data em que cada lembrete por km vai vencer e sugere os intervalos típicos de troca de óleo, filtros e mais.',
+    ],
     [
         'versao'  => '1.21.0',
         'resumo'  => 'Agora o PitStop BR tem páginas públicas de preço por cidade: qualquer pessoa (mesmo sem conta) pode ver os postos mais baratos da cidade, com os preços que a comunidade reporta. É ótimo pra compartilhar com amigos e ajuda mais gente a conhecer o app. Veja em "Comunidade → Ver por cidade". Como sempre, os preços aparecem só de forma anônima e agregada.',

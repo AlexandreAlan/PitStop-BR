@@ -413,17 +413,9 @@ mesmo commit.
 
 ## Histórico de Versões
 
-> **Pendente de versão** (implementado e testado, aguardando o dono do projeto decidir quando dar
-> bump/lançar): **Retrospectiva anual ("Wrapped")** — nova tela `retrospectiva.php` com um resumo
-> consolidado e compartilhável do ano (gasto + variação vs. ano anterior, km rodados, abastecimentos,
-> litros, km/l médio, mês de maior gasto, quebra por categoria), somando todos os veículos do usuário.
-> Sem schema novo: `calcularRetrospectiva()` em `functions.php` agrega o que já existe, reusando
-> `condicaoAcessoVeiculo` e `calcularTrechosConsumo`. Botão de compartilhar via Web Share API
-> (`assets/js/retrospectiva.js`), link no menu da conta. Coberto por 2 testes de integração novos —
-> suíte total em 215 testes.
-
 | Versão | Data       | Descrição                                                                 |
 |--------|------------|-----------------------------------------------------------------------------|
+| 1.22.0 | 2026-07-24 | **Três funcionalidades novas (sem schema/migração — só agregam dados que já existem)**: (1) **Retrospectiva anual ("Wrapped")** (`retrospectiva.php`, `calcularRetrospectiva()`) — resumo compartilhável do ano (gasto + variação, km, litros, km/l, mês top, categorias) somando todos os veículos, com Web Share API; (2) **Calculadora de custo de viagem** (`viagem.php`) — litros/custo por distância (digitada ou entre duas cidades via Haversine no cliente), consumo e preço prefixados (`mediaPrecoLitroUsuario()`); (3) **Previsão de manutenção** (`manutencao.php`, `preverManutencao()`) — o ritmo de uso (km/mês) prevê a data dos lembretes por km, com gasto de manutenção 12m e sugestões por tipo. 9 testes de integração novos (suíte em 222) |
 | 1.21.0 | 2026-07-24 | **Comunidade de preços (Fase 3)**: páginas PÚBLICAS de preço por cidade (SEO/aquisição). Catálogo curado `cidades` (30 cidades, centro + raio, `db/migrations/0013`, seed com `SET NAMES utf8mb4` pra não manglear acento). `precos.php` (diretório) e `precos_publico.php?cidade=<slug>` (sem login, server-rendered, mesma agregação k-anonimizada, CTA de cadastro), `sitemap.php` + `robots.txt` pra indexação, `header.php` com meta description/canonical/OG. Config: `APP_URL` setada no `.env` (canonical/sitemap absolutos + hardening de host-header). 5 testes de integração novos |
 | 1.20.0 | 2026-07-24 | **Comunidade de preços (Fase 2)**: backfill dos abastecimentos recentes ao entrar na comunidade (`backfillPrecosComunidade`), confirmação de preço em 1 toque (`api/confirmar_preco.php` + editor inline, offline, rate-limit e dedup por posto/combustível/dia, coluna `origem` na `db/migrations/0012`) e selo de gamificação "Colaborador da Comunidade" (≥5 reportes). 9 testes de integração novos |
 | 1.19.0 | 2026-07-24 | **Comunidade de preços (Fase 1)**: mapa colaborativo "postos mais baratos perto de você", entrega "lista primeiro" (sem tiles/geocoder externo — usa `navigator.geolocation` + ordenação por distância no próprio banco). Participação opt-in (`usuarios.participa_comunidade`, consentimento carimbado), o preço/litro dos abastecimentos alimenta o mapa de forma anônima e agregada. Novas tabelas `estabelecimentos` (posto canônico, dedup por proximidade ~60m + nome normalizado) e `precos_comunidade` (reporte por abastecimento real, idempotente por `registro_id`); `postos` ganha `lat`/`lng`/`estabelecimento_id`. Agregação (`precosComunidadeProximos`) só expõe a mediana por posto+combustível, com k-anonimato (≥3 contas distintas em 45 dias) — `usuario_id` nunca sai no agregado. Geolocalização de posto em Meus Postos, nova tela `comunidade.php`, endpoint `api/comunidade_precos.php`. Migrações `0011`. Cobertura: 16 testes unitários + 15 de integração |
