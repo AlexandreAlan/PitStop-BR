@@ -1319,6 +1319,21 @@ function contarContribuicoesComunidade(PDO $pdo, int $usuarioId): int
     return (int) $stmt->fetchColumn();
 }
 
+/** Resolve uma cidade do catálogo pelo slug (ex.: "sao-paulo-sp"). Null se não existe. */
+function buscarCidadePorSlug(PDO $pdo, string $slug): ?array
+{
+    $stmt = $pdo->prepare('SELECT id, slug, nome, uf, lat, lng, raio_km FROM cidades WHERE slug = :slug');
+    $stmt->execute([':slug' => $slug]);
+    $cidade = $stmt->fetch();
+    return $cidade === false ? null : $cidade;
+}
+
+/** Todas as cidades do catálogo, ordenadas por nome — diretório das páginas públicas. */
+function listarCidades(PDO $pdo): array
+{
+    return $pdo->query('SELECT slug, nome, uf FROM cidades ORDER BY nome')->fetchAll();
+}
+
 const COMBUSTIVEIS_PERMITIDOS = ['Gasolina Comum', 'Gasolina Aditivada', 'Etanol', 'Diesel', 'GNV', 'Outro'];
 const CATEGORIAS_DESPESA_PERMITIDAS = ['Seguro', 'IPVA', 'Estacionamento', 'Pedagio', 'Multa', 'Lavagem', 'Outro'];
 
