@@ -7,9 +7,13 @@ declare(strict_types=1);
  * é o que aparece pro usuário no aviso de atualização (não é o CHANGELOG
  * técnico do README).
  */
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.21.0';
 
 const APP_CHANGELOG = [
+    [
+        'versao'  => '1.21.0',
+        'resumo'  => 'Agora o PitStop BR tem páginas públicas de preço por cidade: qualquer pessoa (mesmo sem conta) pode ver os postos mais baratos da cidade, com os preços que a comunidade reporta. É ótimo pra compartilhar com amigos e ajuda mais gente a conhecer o app. Veja em "Comunidade → Ver por cidade". Como sempre, os preços aparecem só de forma anônima e agregada.',
+    ],
     [
         'versao'  => '1.20.0',
         'resumo'  => 'A Comunidade de Preços ficou mais completa: agora, ao ativar a participação, seus abastecimentos recentes já entram no mapa na hora (não precisa esperar o próximo). Você também pode confirmar o preço de um posto em 1 toque, direto na tela da Comunidade (toque no lápis ao lado do preço) — sem precisar lançar um abastecimento inteiro, e funciona até offline. E quem ajuda a comunidade ganha um novo selo: "Colaborador da Comunidade", a partir de 5 preços reportados.',
