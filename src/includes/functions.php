@@ -1319,6 +1319,31 @@ function contarContribuicoesComunidade(PDO $pdo, int $usuarioId): int
     return (int) $stmt->fetchColumn();
 }
 
+/**
+ * Preço médio por litro que o usuário pagou (todos os abastecimentos dos
+ * veículos que ele acessa) — usado só como valor PADRÃO editável na
+ * calculadora de viagem. Null quando não há abastecimento com litros.
+ */
+function mediaPrecoLitroUsuario(PDO $pdo, int $usuarioId): ?float
+{
+    $stmt = $pdo->prepare(
+        "SELECT AVG(r.valor_pago / r.litros)
+         FROM registros r INNER JOIN veiculos v ON v.id = r.veiculo_id
+         WHERE " . condicaoAcessoVeiculo('v') . "
+           AND r.tipo_registro = 'Abastecimento' AND r.litros IS NOT NULL AND r.litros > 0"
+    );
+    bindAcessoVeiculo($stmt, $usuarioId);
+    $stmt->execute();
+    $media = $stmt->fetchColumn();
+    return $media !== null ? round((float) $media, 3) : null;
+}
+
+/** Cidades do catálogo com coordenadas — pra calcular distância entre elas na viagem. */
+function listarCidadesCoord(PDO $pdo): array
+{
+    return $pdo->query('SELECT nome, uf, lat, lng FROM cidades ORDER BY nome')->fetchAll();
+}
+
 /** Resolve uma cidade do catálogo pelo slug (ex.: "sao-paulo-sp"). Null se não existe. */
 function buscarCidadePorSlug(PDO $pdo, string $slug): ?array
 {
