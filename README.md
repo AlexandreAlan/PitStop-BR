@@ -108,6 +108,13 @@ acompanhar consumo (km/l) e gastos. Acesse em **https://pitstop.morenadoaco.com.
   com `robots.txt` + `sitemap.php`) — mostram o mesmo agregado anônimo/k-anonimizado e servem de porta
   de entrada pra novos usuários. As cidades vêm de um catálogo curado (`cidades`, centro + raio), no
   mesmo espírito do catálogo de modelos, sem geocoder externo
+- **Retrospectiva anual ("Wrapped")** (`retrospectiva.php`): um resumo consolidado e compartilhável
+  do ano — gasto total (com variação vs. o ano anterior), km rodados, nº de abastecimentos, litros,
+  km/l médio, mês que mais gastou e a quebra por categoria (combustível/manutenção/despesas),
+  somando todos os veículos do usuário. Calculado na hora (`calcularRetrospectiva()` em
+  `functions.php`) a partir dos dados que já existem — sem tabela nova — e reusando o mesmo escopo de
+  acesso e cálculo de consumo por trechos do resto do app. Botão de compartilhar via Web Share API
+  (nativo no celular; copia o texto no desktop)
 - Conformidade com a LGPD: política de privacidade, aceite de consentimento obrigatório no
   cadastro/convite e exclusão definitiva da própria conta e dados (direito ao esquecimento)
 - Identidade visual própria (paleta laranja + teal, logo, favicons), com medidor (gauge) de
@@ -192,6 +199,7 @@ pitstop-br/
     ├── passaporte.php / passaporte_publico.php   # gerar/revogar o link público do veículo, e a página pública em si
     ├── postos.php / posto_excluir.php   # cadastro/favoritos de postos + geolocalização ("usar minha localização")
     ├── comunidade.php   # mapa colaborativo (lista): postos mais baratos perto de você (opt-in)
+    ├── retrospectiva.php   # resumo anual ("Wrapped") compartilhável, agregando todos os veículos
     ├── precos.php / precos_publico.php   # páginas PÚBLICAS (sem login) de preço por cidade — SEO/aquisição
     ├── sitemap.php   # sitemap XML das páginas públicas de preço (+ robots.txt na raiz de src/)
     ├── importar.php   # importação de histórico via CSV (preview linha a linha, pular ou abortar em erro)
@@ -394,27 +402,18 @@ mesmo commit.
 ## Histórico de Versões
 
 > **Pendente de versão** (implementado e testado, aguardando o dono do projeto decidir quando dar
-> bump/lançar): **Comunidade de preços — Fase 3 (páginas públicas por cidade)**. Novo catálogo curado
-> `cidades` (centro + raio, seed em `db/migrations/0013_cidades.sql` — aplicar manualmente, contém
-> nomes com acento, use `SET NAMES utf8mb4` que já vai no arquivo). Páginas públicas sem login e
-> renderizadas no servidor: `precos.php` (diretório de cidades) e `precos_publico.php?cidade=<slug>`
-> (preços agregados/k-anonimizados da cidade, com CTA de cadastro), mais `sitemap.php` + `robots.txt`
-> pra indexação. `header.php` ganhou suporte a `meta description`/canonical/OG e link "voltar"
-> customizável. Coberto por 5 testes de integração novos (catálogo + agregação no centro da cidade) —
-> suíte total em 213 testes. **A Fase 2 (backfill, confirmar preço, selo) já foi lançada na v1.20.0.**
->
-> _(histórico da Fase 2, já lançada:)_ **Comunidade de preços — Fase 2**. (1) Backfill ao entrar na comunidade — importa os
-> abastecimentos recentes (45 dias) de postos já geolocalizados, pra quem ativou depois de
-> geolocalizar não começar com o mapa vazio; (2) confirmação de preço em 1 toque
-> (`api/confirmar_preco.php`) — reporta o preço atual de um posto sem lançar abastecimento, funciona
-> offline (mesma fila IndexedDB), com rate-limit por hora e dedup por posto/combustível/dia; (3)
-> selo de gamificação "Colaborador da Comunidade" (≥5 preços reportados). Ver
-> `db/migrations/0012_comunidade_confirmacao.sql` (coluna `origem` em `precos_comunidade`, aplicar
-> manualmente antes do deploy). Coberto por 9 testes de integração novos (confirmação, sanidade,
-> rate-limit, dedup, agregação por confirmação, backfill e selo) — suíte total em 208 testes.
+> bump/lançar): **Retrospectiva anual ("Wrapped")** — nova tela `retrospectiva.php` com um resumo
+> consolidado e compartilhável do ano (gasto + variação vs. ano anterior, km rodados, abastecimentos,
+> litros, km/l médio, mês de maior gasto, quebra por categoria), somando todos os veículos do usuário.
+> Sem schema novo: `calcularRetrospectiva()` em `functions.php` agrega o que já existe, reusando
+> `condicaoAcessoVeiculo` e `calcularTrechosConsumo`. Botão de compartilhar via Web Share API
+> (`assets/js/retrospectiva.js`), link no menu da conta. Coberto por 2 testes de integração novos —
+> suíte total em 215 testes.
 
 | Versão | Data       | Descrição                                                                 |
 |--------|------------|-----------------------------------------------------------------------------|
+| 1.21.0 | 2026-07-24 | **Comunidade de preços (Fase 3)**: páginas PÚBLICAS de preço por cidade (SEO/aquisição). Catálogo curado `cidades` (30 cidades, centro + raio, `db/migrations/0013`, seed com `SET NAMES utf8mb4` pra não manglear acento). `precos.php` (diretório) e `precos_publico.php?cidade=<slug>` (sem login, server-rendered, mesma agregação k-anonimizada, CTA de cadastro), `sitemap.php` + `robots.txt` pra indexação, `header.php` com meta description/canonical/OG. Config: `APP_URL` setada no `.env` (canonical/sitemap absolutos + hardening de host-header). 5 testes de integração novos |
+| 1.20.0 | 2026-07-24 | **Comunidade de preços (Fase 2)**: backfill dos abastecimentos recentes ao entrar na comunidade (`backfillPrecosComunidade`), confirmação de preço em 1 toque (`api/confirmar_preco.php` + editor inline, offline, rate-limit e dedup por posto/combustível/dia, coluna `origem` na `db/migrations/0012`) e selo de gamificação "Colaborador da Comunidade" (≥5 reportes). 9 testes de integração novos |
 | 1.19.0 | 2026-07-24 | **Comunidade de preços (Fase 1)**: mapa colaborativo "postos mais baratos perto de você", entrega "lista primeiro" (sem tiles/geocoder externo — usa `navigator.geolocation` + ordenação por distância no próprio banco). Participação opt-in (`usuarios.participa_comunidade`, consentimento carimbado), o preço/litro dos abastecimentos alimenta o mapa de forma anônima e agregada. Novas tabelas `estabelecimentos` (posto canônico, dedup por proximidade ~60m + nome normalizado) e `precos_comunidade` (reporte por abastecimento real, idempotente por `registro_id`); `postos` ganha `lat`/`lng`/`estabelecimento_id`. Agregação (`precosComunidadeProximos`) só expõe a mediana por posto+combustível, com k-anonimato (≥3 contas distintas em 45 dias) — `usuario_id` nunca sai no agregado. Geolocalização de posto em Meus Postos, nova tela `comunidade.php`, endpoint `api/comunidade_precos.php`. Migrações `0011`. Cobertura: 16 testes unitários + 15 de integração |
 | 1.18.0 | 2026-07-17 | Seis funcionalidades: passaporte do veículo (link público read-only via token não-adivinhável, só o hash no banco), compartilhamento de veículo entre contas (colaborador registra/vê o mesmo carro, `condicaoAcessoVeiculo()` passa a aceitar dono OU colaborador), foto de comprovante nos registros (BLOB no MySQL, validação de conteúdo real via `finfo`, compatível com o fluxo offline), importação de histórico via CSV (preview linha a linha), postos de combustível (favoritos + comparação de preço médio) e benchmark anônimo de consumo (agregado, k-anonimato de 5 veículos por segmento). Migrações `0007` a `0010` |
 | 1.17.2 | 2026-07-11 | Novo "Histórico de Abastecimentos" em `relatorios.php`: lista os últimos 50 abastecimentos (data, km, litros, valor) filtrados pelos mesmos filtros de veículo/período da página, com um selo verde/amarelo indicando se cada um foi tanque cheio ou complemento parcial. Diferente do gráfico "Evolução do Consumo" (que só mostra dado quando `calcularTrechosConsumo()` fecha um trecho entre dois tanques cheios), essa lista é o dado cru — sempre aparece, mesmo sem nenhum trecho fechado ainda |
