@@ -32,6 +32,13 @@ require __DIR__ . '/includes/header.php';
         <li><strong>Notificações push (opcional):</strong> se você ativar notificações, o navegador
             gera um identificador de inscrição que fica salvo pra podermos mandar o aviso — ver
             item 4 sobre o compartilhamento técnico que isso envolve.</li>
+        <li><strong>Comunidade de preços (opcional, opt-in):</strong> se você ativar a participação
+            (em <a href="conta.php">Minha Conta</a>), o preço por litro dos seus abastecimentos —
+            calculado a partir do valor e dos litros que você registra — passa a alimentar, de forma
+            <strong>anônima e sempre agregada</strong>, o mapa de "postos mais baratos perto de você".
+            Pra isso, você geolocaliza seus postos (a localização do aparelho é capturada só quando
+            você toca no botão, estando no posto) e ela é usada apenas pra posicionar o posto no mapa.
+            Ver item 4 sobre como esse dado é agregado antes de ficar visível a outras pessoas.</li>
         <li><strong>Dados técnicos de sessão</strong> (cookie de login), necessários pro
             funcionamento do app — inclusive offline, já que o app funciona sem internet e sincroniza
             quando a conexão volta. Ver item 8 sobre cookies.</li>
@@ -68,6 +75,12 @@ require __DIR__ . '/includes/header.php';
         <li><strong>Bibliotecas de terceiros:</strong> o app carrega Bootstrap, ícones e gráficos de
             uma CDN (jsDelivr) — o navegador faz esse download direto, sem passar nenhum dado seu
             por lá; o arquivo baixado é verificado por hash (SRI) pra garantir que não foi alterado.</li>
+        <li><strong>Comunidade de preços (só se você ativar):</strong> os preços que você reporta são
+            mostrados a outros usuários apenas de forma <strong>agregada</strong> (a mediana dos
+            preços recentes de cada posto) e com <strong>k-anonimato</strong> — um posto só aparece no
+            mapa quando há reportes de várias contas diferentes, nunca de uma só. Nunca mostramos quem
+            reportou, quando cada pessoa reportou, nem ligamos um preço à sua conta ou ao seu veículo.
+            Nenhum dado individual seu (localização, horário, veículo) é exposto a outros usuários.</li>
     </ul>
 
     <h6 class="mt-4">5. Retenção e exclusão</h6>
@@ -89,10 +102,11 @@ require __DIR__ . '/includes/header.php';
             dados em <a href="conta.php">Minha Conta → Baixar meus dados</a>.</li>
         <li><strong>Eliminação</strong> — excluir a conta e todos os dados vinculados em
             <a href="conta.php">Minha Conta</a>.</li>
-        <li><strong>Revogar consentimento</strong> — desativar notificações push a qualquer momento
-            (o consentimento pra tratamento dos dados de cadastro em si é indissociável de manter a
-            conta ativa, já que é a base do próprio serviço; nesse caso o caminho é a exclusão da
-            conta).</li>
+        <li><strong>Revogar consentimento</strong> — desativar notificações push, ou sair da
+            comunidade de preços, a qualquer momento em <a href="conta.php">Minha Conta</a>. Ao sair
+            da comunidade, todos os seus reportes de preço são apagados na hora. (O consentimento pra
+            tratamento dos dados de cadastro em si é indissociável de manter a conta ativa, já que é a
+            base do próprio serviço; nesse caso o caminho é a exclusão da conta.)</li>
     </ul>
     <p>Qualquer pedido que não tenha um botão direto no app (ex.: informações adicionais sobre o
     tratamento, oposição a alguma finalidade específica) pode ser feito por e-mail ao controlador
@@ -115,6 +129,9 @@ require __DIR__ . '/includes/header.php';
 
     <h6 class="mt-4" id="historico">Histórico de alterações desta política</h6>
     <ul class="small text-muted">
+        <li><strong>24/07/2026</strong> — comunidade de preços (opt-in): coleta do preço/litro e da
+            geolocalização de postos (item 2), compartilhamento sempre agregado e anônimo com
+            k-anonimato (item 4) e revogação com apagamento dos reportes (item 6).</li>
         <li><strong>11/07/2026</strong> — reescrita completa: base legal explícita (item 3), detalhe
             do compartilhamento via notificações push e CDN (item 4), retenção de registros técnicos
             de segurança (item 5), direito de portabilidade com botão de exportação (item 6), seção
