@@ -1461,6 +1461,103 @@ function listarCidadesCoord(PDO $pdo): array
     return $pdo->query('SELECT nome, uf, lat, lng FROM cidades ORDER BY nome')->fetchAll();
 }
 
+// Sugestões de intervalo de manutenção por tipo de veículo (km) — valores
+// aproximados/informativos, ponto de partida pro usuário criar um lembrete.
+const MANUTENCAO_SUGESTOES = [
+    'Moto'  => [['Troca de óleo', 3000], ['Filtro de ar', 12000], ['Relação/corrente', 15000], ['Pastilha de freio', 10000]],
+    'Carro' => [['Troca de óleo', 10000], ['Filtro de ar', 15000], ['Filtro de combustível', 20000], ['Pastilha de freio', 30000], ['Correia dentada', 50000]],
+    'Outro' => [['Troca de óleo', 8000], ['Revisão geral', 10000]],
+];
+
+/**
+ * Previsão de manutenção de um veículo: calcula o RITMO de uso (km/dia e
+ * km/mês) a partir dos registros dos últimos 180 dias e, com ele, prevê a
+ * DATA em que cada lembrete por KM vai ser atingido. Também soma o gasto de
+ * manutenção dos últimos 12 meses. Só usa dados que já existem — nenhuma
+ * tabela nova. Retorna ['acesso' => false] se o veículo não é do usuário.
+ */
+function preverManutencao(PDO $pdo, int $usuarioId, int $veiculoId): array
+{
+    if (!usuarioTemAcessoVeiculo($pdo, $usuarioId, $veiculoId)) {
+        return ['acesso' => false];
+    }
+    $cond = condicaoAcessoVeiculo('v');
+
+    // Ritmo: km rodados por dia nos últimos 180 dias.
+    $stmt = $pdo->prepare(
+        "SELECT MIN(r.km_atual) AS mn, MAX(r.km_atual) AS mx,
+                DATEDIFF(MAX(r.data), MIN(r.data)) AS dias, COUNT(*) AS c
+         FROM registros r INNER JOIN veiculos v ON v.id = r.veiculo_id
+         WHERE {$cond} AND v.id = :vid AND r.data >= DATE_SUB(CURDATE(), INTERVAL 180 DAY)"
+    );
+    bindAcessoVeiculo($stmt, $usuarioId);
+    $stmt->bindValue(':vid', $veiculoId, PDO::PARAM_INT);
+    $stmt->execute();
+    $j = $stmt->fetch();
+
+    $kmDia = null;
+    if ((int) $j['c'] >= 2 && (int) $j['dias'] > 0 && (int) $j['mx'] > (int) $j['mn']) {
+        $kmDia = ((int) $j['mx'] - (int) $j['mn']) / (int) $j['dias'];
+    }
+
+    // Km atual do veículo (maior odômetro já registrado).
+    $stmt = $pdo->prepare('SELECT MAX(km_atual) FROM registros WHERE veiculo_id = :vid');
+    $stmt->bindValue(':vid', $veiculoId, PDO::PARAM_INT);
+    $stmt->execute();
+    $kmAtual = $stmt->fetchColumn();
+    $kmAtual = $kmAtual !== null ? (int) $kmAtual : null;
+
+    // Lembretes por KM ainda ativos → previsão de data no ritmo atual.
+    $stmt = $pdo->prepare(
+        "SELECT l.descricao, l.km_alvo
+         FROM lembretes l INNER JOIN veiculos v ON v.id = l.veiculo_id
+         WHERE {$cond} AND v.id = :vid AND l.tipo_alvo = 'KM' AND l.concluido_em IS NULL
+         ORDER BY l.km_alvo ASC"
+    );
+    bindAcessoVeiculo($stmt, $usuarioId);
+    $stmt->bindValue(':vid', $veiculoId, PDO::PARAM_INT);
+    $stmt->execute();
+
+    $previsoes = [];
+    foreach ($stmt->fetchAll() as $l) {
+        $kmFaltando = $kmAtual !== null ? (int) $l['km_alvo'] - $kmAtual : null;
+        $dataPrevista = null;
+        $vencido = ($kmFaltando !== null && $kmFaltando <= 0);
+        if (!$vencido && $kmFaltando !== null && $kmDia !== null && $kmDia > 0) {
+            $dias = (int) ceil($kmFaltando / $kmDia);
+            $dataPrevista = (new DateTime('today'))->modify("+{$dias} days")->format('Y-m-d');
+        }
+        $previsoes[] = [
+            'descricao'     => $l['descricao'],
+            'km_alvo'       => (int) $l['km_alvo'],
+            'km_faltando'   => $kmFaltando,
+            'vencido'       => $vencido,
+            'data_prevista' => $dataPrevista,
+        ];
+    }
+
+    // Gasto de manutenção nos últimos 12 meses.
+    $stmt = $pdo->prepare(
+        "SELECT COALESCE(SUM(r.valor_pago), 0)
+         FROM registros r INNER JOIN veiculos v ON v.id = r.veiculo_id
+         WHERE {$cond} AND v.id = :vid AND r.tipo_registro = 'Manutencao'
+           AND r.data >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)"
+    );
+    bindAcessoVeiculo($stmt, $usuarioId);
+    $stmt->bindValue(':vid', $veiculoId, PDO::PARAM_INT);
+    $stmt->execute();
+    $custo12m = (float) $stmt->fetchColumn();
+
+    return [
+        'acesso'         => true,
+        'km_atual'       => $kmAtual,
+        'km_dia'         => $kmDia !== null ? round($kmDia, 1) : null,
+        'km_mes'         => $kmDia !== null ? (int) round($kmDia * 30) : null,
+        'previsoes'      => $previsoes,
+        'manutencao_12m' => $custo12m,
+    ];
+}
+
 /** Resolve uma cidade do catálogo pelo slug (ex.: "sao-paulo-sp"). Null se não existe. */
 function buscarCidadePorSlug(PDO $pdo, string $slug): ?array
 {

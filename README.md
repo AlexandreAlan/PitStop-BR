@@ -46,6 +46,11 @@ acompanhar consumo (km/l) e gastos. Acesse em **https://pitstop.morenadoaco.com.
 - Lembretes de manutenção/documentos por km ou por data (ex.: troca de óleo aos 40.000km, seguro
   vencendo em uma data), com status Vencido/Próximo/Em dia, alerta no painel principal e
   **notificação push** (Minha Conta → Notificações) avisando mesmo com o app fechado
+- **Previsão de manutenção** (`manutencao.php`): calcula o seu **ritmo de uso** (km/mês) a partir dos
+  registros dos últimos 180 dias e, com ele, **prevê a data** em que cada lembrete por km vai ser
+  atingido (`preverManutencao()` em `functions.php`). Mostra o gasto de manutenção dos últimos 12
+  meses e sugere intervalos típicos por tipo de veículo (óleo, filtros, correia…) com atalho pra criar
+  o lembrete. Sem schema novo — só agrega o que já existe
 - Conquistas (gamificação): sequência de meses seguidos registrando, e selos por marco —
   Primeira Carga, 10 Abastecimentos, Motorista Veterano (50), Economia do Mês (consumo médio
   melhor que o mês anterior) e Manutenção em Dia — calculados na hora a partir dos próprios dados,
@@ -206,6 +211,7 @@ pitstop-br/
     ├── comunidade.php   # mapa colaborativo (lista): postos mais baratos perto de você (opt-in)
     ├── retrospectiva.php   # resumo anual ("Wrapped") compartilhável, agregando todos os veículos
     ├── viagem.php   # calculadora de custo de viagem (distância × consumo × preço, cálculo no cliente)
+    ├── manutencao.php   # previsão de manutenção (ritmo de uso → data prevista dos lembretes por km)
     ├── precos.php / precos_publico.php   # páginas PÚBLICAS (sem login) de preço por cidade — SEO/aquisição
     ├── sitemap.php   # sitemap XML das páginas públicas de preço (+ robots.txt na raiz de src/)
     ├── importar.php   # importação de histórico via CSV (preview linha a linha, pular ou abortar em erro)
