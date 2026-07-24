@@ -14,7 +14,8 @@ require __DIR__ . '/includes/header.php';
     <h6 class="text-muted mb-2">Postos mais baratos perto de você</h6>
     <p class="small text-muted mb-3">Preços reportados pela comunidade — sempre a
     <strong>mediana anônima</strong> dos últimos dias, mostrada só quando há reportes de
-    contas diferentes o bastante pra proteger a privacidade de todos.</p>
+    contas diferentes o bastante pra proteger a privacidade de todos.
+    <a href="precos.php">Ver por cidade</a> (página pública, compartilhável).</p>
 
     <?php if (!$participa): ?>
     <div class="alert alert-warning py-2 small">
