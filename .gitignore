@@ -33,6 +33,10 @@ src/vendor/
 # Cache de execução do PHPUnit (ver phpunit.xml)
 .phpunit.cache/
 
+# Backups de banco (mysqldump) — contêm hash de senha e e-mails; NUNCA versionar
+# (o repo é público). Ficam só no servidor.
+backups/
+
 # Relatórios de auditoria de segurança: ficam só no servidor — o repo é
 # público, e listar vulnerabilidades específicas (mesmo já corrigidas) nele
 # seria dar um roteiro de ataque de graça.
