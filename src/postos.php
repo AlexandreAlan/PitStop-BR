@@ -22,6 +22,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($acao === 'geolocalizar') {
+        $postoId = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
+        $lat = filter_input(INPUT_POST, 'lat', FILTER_VALIDATE_FLOAT);
+        $lng = filter_input(INPUT_POST, 'lng', FILTER_VALIDATE_FLOAT);
+        if ($postoId && $lat !== false && $lat !== null && $lng !== false && $lng !== null) {
+            $r = geolocalizarPosto($pdo, $usuario['id'], $postoId, (float) $lat, (float) $lng);
+            flashSet($r['ok'] ? 'sucesso' : 'erro', $r['ok']
+                ? 'Posto geolocalizado — agora ele entra no mapa da comunidade.'
+                : ($r['erro'] ?? 'Não foi possível geolocalizar.'));
+        }
+        header('Location: postos.php');
+        exit;
+    }
+
     $nome = trim((string) ($_POST['nome'] ?? ''));
     $localizacao = trim((string) ($_POST['localizacao'] ?? ''));
 
@@ -66,9 +80,18 @@ require __DIR__ . '/includes/header.php';
                     <div>
                         <div class="fw-semibold"><?= h($p['nome']) ?></div>
                         <?php if ($p['localizacao']): ?><div class="text-muted small"><?= h($p['localizacao']) ?></div><?php endif; ?>
+                        <?php if ($p['estabelecimento_id']): ?>
+                        <div class="text-success small"><i class="bi bi-geo-alt-fill"></i> No mapa da comunidade</div>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <div class="text-end">
+                    <button type="button"
+                        class="btn btn-sm py-0 px-1 btn-geolocalizar-posto <?= $p['estabelecimento_id'] ? 'btn-success' : 'btn-outline-secondary' ?>"
+                        data-id="<?= (int) $p['id'] ?>"
+                        title="<?= $p['estabelecimento_id'] ? 'Atualizar localização (você está no posto)' : 'Usar minha localização (estando no posto)' ?>">
+                        <i class="bi bi-geo-alt"></i>
+                    </button>
                     <form method="post" action="postos.php" class="d-inline">
                         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                         <input type="hidden" name="acao" value="favoritar">
@@ -110,6 +133,14 @@ require __DIR__ . '/includes/header.php';
     <button type="submit" class="btn btn-primary btn-lg w-100 mb-4">
         <i class="bi bi-check-lg me-1"></i>Salvar Posto
     </button>
+</form>
+
+<form id="form-geolocalizar" method="post" action="postos.php" class="d-none">
+    <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+    <input type="hidden" name="acao" value="geolocalizar">
+    <input type="hidden" name="id" value="">
+    <input type="hidden" name="lat" value="">
+    <input type="hidden" name="lng" value="">
 </form>
 
 <script src="assets/js/postos.js"></script>
