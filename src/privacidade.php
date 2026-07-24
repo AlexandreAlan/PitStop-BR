@@ -34,7 +34,8 @@ require __DIR__ . '/includes/header.php';
             item 4 sobre o compartilhamento técnico que isso envolve.</li>
         <li><strong>Comunidade de preços (opcional, opt-in):</strong> se você ativar a participação
             (em <a href="conta.php">Minha Conta</a>), o preço por litro dos seus abastecimentos —
-            calculado a partir do valor e dos litros que você registra — passa a alimentar, de forma
+            calculado a partir do valor e dos litros que você registra, ou informado por você ao
+            confirmar o preço de um posto — passa a alimentar, de forma
             <strong>anônima e sempre agregada</strong>, o mapa de "postos mais baratos perto de você".
             Pra isso, você geolocaliza seus postos (a localização do aparelho é capturada só quando
             você toca no botão, estando no posto) e ela é usada apenas pra posicionar o posto no mapa.
