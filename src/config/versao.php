@@ -7,9 +7,13 @@ declare(strict_types=1);
  * é o que aparece pro usuário no aviso de atualização (não é o CHANGELOG
  * técnico do README).
  */
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.20.0';
 
 const APP_CHANGELOG = [
+    [
+        'versao'  => '1.20.0',
+        'resumo'  => 'A Comunidade de Preços ficou mais completa: agora, ao ativar a participação, seus abastecimentos recentes já entram no mapa na hora (não precisa esperar o próximo). Você também pode confirmar o preço de um posto em 1 toque, direto na tela da Comunidade (toque no lápis ao lado do preço) — sem precisar lançar um abastecimento inteiro, e funciona até offline. E quem ajuda a comunidade ganha um novo selo: "Colaborador da Comunidade", a partir de 5 preços reportados.',
+    ],
     [
         'versao'  => '1.19.0',
         'resumo'  => 'Chegou a Comunidade de Preços: veja os postos mais baratos perto de você, com preços que a própria comunidade reporta. Pra participar (é opcional), ative em Minha Conta e marque a localização dos seus postos em "Meus Postos" (estando neles) — a partir daí, o preço dos seus abastecimentos entra no mapa de forma totalmente anônima. Os preços aparecem sempre como uma média do posto e só quando várias pessoas diferentes reportaram, pra proteger a privacidade de todo mundo. Você pode sair quando quiser, e seus dados saem junto.',
