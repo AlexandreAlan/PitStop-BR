@@ -420,6 +420,9 @@ CREATE TABLE IF NOT EXISTS precos_comunidade (
     usuario_id INT UNSIGNED NOT NULL,
     combustivel ENUM('Gasolina Comum', 'Gasolina Aditivada', 'Etanol', 'Diesel', 'GNV', 'Outro') NOT NULL,
     preco DECIMAL(6,3) NOT NULL,
+    -- Origem do reporte (ver db/migrations/0012): 'abastecimento' = derivado de
+    -- um abastecimento real; 'confirmacao' = preço confirmado em 1 toque.
+    origem ENUM('abastecimento', 'confirmacao') NOT NULL DEFAULT 'abastecimento',
     registro_id INT UNSIGNED NULL,
     reportado_em DATE NOT NULL,
     criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -434,6 +437,7 @@ CREATE TABLE IF NOT EXISTS precos_comunidade (
         ON DELETE CASCADE ON UPDATE CASCADE,
     UNIQUE KEY uq_preco_registro (registro_id),
     INDEX idx_preco_estab_comb (estabelecimento_id, combustivel, reportado_em),
+    INDEX idx_preco_origem_usuario (usuario_id, origem, criado_em),
     CONSTRAINT chk_preco_positivo CHECK (preco > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
