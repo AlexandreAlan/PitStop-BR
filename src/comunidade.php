@@ -45,7 +45,9 @@ require __DIR__ . '/includes/header.php';
         Toque em <strong>“Perto de mim”</strong> pra ver os preços na sua região.
     </div>
 
-    <div id="listaComunidade" class="lista-veiculos"></div>
+    <div id="listaComunidade" class="lista-veiculos"
+        data-csrf="<?= h(csrfToken()) ?>"
+        data-participa="<?= $participa ? '1' : '0' ?>"></div>
 </div>
 
 <script src="assets/js/comunidade.js"></script>
