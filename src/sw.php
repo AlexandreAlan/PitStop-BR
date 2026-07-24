@@ -37,6 +37,7 @@ const PRECACHE_URLS = [
     '/assets/js/importar.js',
     '/assets/js/postos.js',
     '/assets/js/comunidade.js',
+    '/assets/js/manutencao.js',
     '/assets/img/icon-192.png',
     '/assets/img/icon-512.png',
     '/assets/img/logo-mark.svg',
@@ -63,6 +64,7 @@ const PAGINAS_AUTENTICADAS = [
     '/conta.php',
     '/combustivel.php',
     '/comunidade.php',
+    '/manutencao.php',
 ];
 
 function recachearPaginasAutenticadas() {
