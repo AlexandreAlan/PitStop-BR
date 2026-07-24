@@ -515,6 +515,10 @@ function calcularConquistas(PDO $pdo, int $usuarioId): array
     }
     $emDia = count($lembretesAtivos) > 0 && !$temLembreteVencido;
 
+    // Colaborador da comunidade: nº de preços que a conta já reportou (selo a
+    // partir de 5 contribuições). Vale 0 pra quem não participa da comunidade.
+    $contribuicoesComunidade = contarContribuicoesComunidade($pdo, $usuarioId);
+
     $marcos = [1 => 'Primeira Carga', 10 => '10 Abastecimentos', 25 => '25 Abastecimentos',
                50 => '50 Abastecimentos', 100 => 'Motorista Veterano'];
     $proximoMarco = null;
@@ -537,6 +541,8 @@ function calcularConquistas(PDO $pdo, int $usuarioId): array
                 'conquistada' => $economiaMes],
             ['codigo' => 'em_dia', 'titulo' => 'Manutenção em Dia', 'icone' => 'bi-patch-check-fill',
                 'conquistada' => $emDia],
+            ['codigo' => 'colaborador_comunidade', 'titulo' => 'Colaborador da Comunidade', 'icone' => 'bi-people-fill',
+                'conquistada' => $contribuicoesComunidade >= 5],
         ],
     ];
 }
@@ -868,6 +874,7 @@ const COMUNIDADE_DEDUP_METROS     = 60;  // dois postos a menos disso, com o mes
 const COMUNIDADE_RAIO_PADRAO_KM   = 15;  // raio de busca padrão da lista "perto de você"
 const COMUNIDADE_PRECO_MIN        = 0.50; // R$/L — guarda de sanidade na entrada (rejeita lixo)
 const COMUNIDADE_PRECO_MAX        = 30.0; // R$/L
+const COMUNIDADE_CONFIRMACAO_MAX_HORA = 30; // teto de confirmações de preço por conta por hora (anti-abuso)
 
 /** Normaliza o nome de um posto pra dedup: minúsculo, sem acento, espaços colapsados. */
 function normalizarNomePosto(string $nome): string
@@ -972,9 +979,40 @@ function usuarioParticipaComunidade(PDO $pdo, int $usuarioId): bool
 }
 
 /**
+ * Importa (backfill) pra comunidade os abastecimentos recentes do usuário
+ * feitos em postos já geolocalizados, pra o mapa não começar do zero. Sem
+ * $postoId, varre todos os postos do usuário; com ele, só o posto dado.
+ * Delega a registrarPrecoComunidadePorRegistro(), que já checa opt-in,
+ * sanidade e idempotência — então chamar isto sem opt-in é inócuo.
+ */
+function backfillPrecosComunidade(PDO $pdo, int $usuarioId, ?int $postoId = null): void
+{
+    $sql = "SELECT r.id FROM registros r
+            INNER JOIN postos p ON p.id = r.posto_id
+                AND p.usuario_id = :usuario_id AND p.estabelecimento_id IS NOT NULL
+            WHERE r.tipo_registro = 'Abastecimento'
+              AND r.data >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)"
+        . ($postoId !== null ? ' AND r.posto_id = :posto_id' : '');
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->bindValue(':usuario_id', $usuarioId, PDO::PARAM_INT);
+    $stmt->bindValue(':dias', COMUNIDADE_JANELA_DIAS, PDO::PARAM_INT);
+    if ($postoId !== null) {
+        $stmt->bindValue(':posto_id', $postoId, PDO::PARAM_INT);
+    }
+    $stmt->execute();
+
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $registroId) {
+        registrarPrecoComunidadePorRegistro($pdo, $usuarioId, (int) $registroId);
+    }
+}
+
+/**
  * Liga/desliga a participação na comunidade. Ao LIGAR, registra o
- * consentimento (comunidade_aceite_em) pra trilha LGPD. Ao DESLIGAR, apaga
- * TODOS os reportes de preço da conta (direito de revogar o compartilhamento).
+ * consentimento (comunidade_aceite_em) pra trilha LGPD e faz backfill dos
+ * abastecimentos recentes em postos já geolocalizados (assim quem geolocalizou
+ * ANTES de ativar não entra com o mapa vazio). Ao DESLIGAR, apaga TODOS os
+ * reportes de preço da conta (direito de revogar o compartilhamento).
  */
 function definirParticipacaoComunidade(PDO $pdo, int $usuarioId, bool $participar): void
 {
@@ -983,6 +1021,7 @@ function definirParticipacaoComunidade(PDO $pdo, int $usuarioId, bool $participa
             'UPDATE usuarios SET participa_comunidade = 1, comunidade_aceite_em = NOW() WHERE id = :id'
         );
         $stmt->execute([':id' => $usuarioId]);
+        backfillPrecosComunidade($pdo, $usuarioId);
         return;
     }
 
@@ -1081,19 +1120,8 @@ function geolocalizarPosto(PDO $pdo, int $usuarioId, int $postoId, float $lat, f
         ':usuario_id' => $usuarioId,
     ]);
 
-    if (usuarioParticipaComunidade($pdo, $usuarioId)) {
-        $recentes = $pdo->prepare(
-            "SELECT r.id FROM registros r
-             WHERE r.posto_id = :posto_id AND r.tipo_registro = 'Abastecimento'
-               AND r.data >= DATE_SUB(CURDATE(), INTERVAL :dias DAY)"
-        );
-        $recentes->bindValue(':posto_id', $postoId, PDO::PARAM_INT);
-        $recentes->bindValue(':dias', COMUNIDADE_JANELA_DIAS, PDO::PARAM_INT);
-        $recentes->execute();
-        foreach ($recentes->fetchAll(PDO::FETCH_COLUMN) as $registroId) {
-            registrarPrecoComunidadePorRegistro($pdo, $usuarioId, (int) $registroId);
-        }
-    }
+    // Backfill dos abastecimentos recentes DESTE posto (inócuo se não for opt-in).
+    backfillPrecosComunidade($pdo, $usuarioId, $postoId);
 
     return ['ok' => true, 'estabelecimento_id' => $estabelecimentoId];
 }
@@ -1217,6 +1245,78 @@ function precosComunidadeProximos(
     }
 
     return array_slice($resultado, 0, $limite);
+}
+
+/**
+ * Confirma o preço atual de um posto em 1 toque (sem lançar abastecimento),
+ * pra manter o mapa fresco. Exige opt-in, estabelecimento existente,
+ * combustível válido e preço na faixa de sanidade; aplica rate-limit por hora
+ * e deduplica: uma confirmação por conta/posto/combustível/dia (a mais recente
+ * vence), o que também torna um replay da fila offline naturalmente idempotente.
+ */
+function confirmarPrecoComunidade(PDO $pdo, int $usuarioId, int $estabelecimentoId, string $combustivel, float $preco): array
+{
+    if (!usuarioParticipaComunidade($pdo, $usuarioId)) {
+        return ['ok' => false, 'erro' => 'Ative a participação na comunidade em Minha Conta pra confirmar preços.'];
+    }
+    if (!in_array($combustivel, COMBUSTIVEIS_PERMITIDOS, true)) {
+        return ['ok' => false, 'erro' => 'Combustível inválido.'];
+    }
+    if ($preco < COMUNIDADE_PRECO_MIN || $preco > COMUNIDADE_PRECO_MAX) {
+        return ['ok' => false, 'erro' => 'Preço fora da faixa plausível (R$ 0,50 a R$ 30,00 por litro).'];
+    }
+
+    $existe = $pdo->prepare('SELECT 1 FROM estabelecimentos WHERE id = :id');
+    $existe->execute([':id' => $estabelecimentoId]);
+    if (!$existe->fetchColumn()) {
+        return ['ok' => false, 'erro' => 'Posto não encontrado.'];
+    }
+
+    // Rate-limit: nº de confirmações da conta na última hora.
+    $rl = $pdo->prepare(
+        "SELECT COUNT(*) FROM precos_comunidade
+         WHERE usuario_id = :id AND origem = 'confirmacao' AND criado_em >= (NOW() - INTERVAL 1 HOUR)"
+    );
+    $rl->execute([':id' => $usuarioId]);
+    if ((int) $rl->fetchColumn() >= COMUNIDADE_CONFIRMACAO_MAX_HORA) {
+        return ['ok' => false, 'erro' => 'Muitas confirmações em pouco tempo. Tente de novo mais tarde.'];
+    }
+
+    $pdo->beginTransaction();
+    try {
+        // "A mais recente vence": remove a confirmação anterior da mesma conta
+        // pro mesmo posto/combustível hoje antes de inserir a nova.
+        $pdo->prepare(
+            "DELETE FROM precos_comunidade
+             WHERE usuario_id = :id AND estabelecimento_id = :estab AND combustivel = :comb
+               AND origem = 'confirmacao' AND reportado_em = CURDATE()"
+        )->execute([':id' => $usuarioId, ':estab' => $estabelecimentoId, ':comb' => $combustivel]);
+
+        $pdo->prepare(
+            "INSERT INTO precos_comunidade
+                 (estabelecimento_id, usuario_id, combustivel, preco, origem, registro_id, reportado_em)
+             VALUES (:estab, :id, :comb, :preco, 'confirmacao', NULL, CURDATE())"
+        )->execute([
+            ':estab' => $estabelecimentoId,
+            ':id'    => $usuarioId,
+            ':comb'  => $combustivel,
+            ':preco' => round($preco, 3),
+        ]);
+        $pdo->commit();
+    } catch (\Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+
+    return ['ok' => true];
+}
+
+/** Nº de reportes de preço que a conta já contribuiu (abastecimento + confirmação) — base do selo de gamificação. */
+function contarContribuicoesComunidade(PDO $pdo, int $usuarioId): int
+{
+    $stmt = $pdo->prepare('SELECT COUNT(*) FROM precos_comunidade WHERE usuario_id = :id');
+    $stmt->execute([':id' => $usuarioId]);
+    return (int) $stmt->fetchColumn();
 }
 
 const COMBUSTIVEIS_PERMITIDOS = ['Gasolina Comum', 'Gasolina Aditivada', 'Etanol', 'Diesel', 'GNV', 'Outro'];
