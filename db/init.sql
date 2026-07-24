@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS usuarios (
     -- confirmar o e-mail; contas criadas por convite já entram confirmadas.
     email_verificado_em DATETIME NULL,
     meta_mensal DECIMAL(10,2) NULL,
+    -- Comunidade de preços (ver db/migrations/0011_comunidade.sql): opt-in
+    -- explícito (default 0 = fora) e a data do consentimento, pra trilha LGPD.
+    participa_comunidade TINYINT(1) NOT NULL DEFAULT 0,
+    comunidade_aceite_em DATETIME NULL,
     -- Sessões com $_SESSION['sessao_emitida_em'] anterior a este timestamp
     -- são derrubadas no próximo request (ver bootstrap.php) — setado em
     -- redefinirSenhaComToken() pra fechar sessões antigas (ex.: aparelho
@@ -150,23 +154,50 @@ CREATE TABLE IF NOT EXISTS verificacoes_email (
     INDEX idx_verificacoes_email_usuario (usuario_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Estabelecimento canônico: o posto físico REAL, compartilhado entre contas
+-- (resolve "o mesmo posto cadastrado por 3 pessoas = 3 linhas em `postos`").
+-- Cada posto pessoal geolocalizado aponta pra um estabelecimento daqui — é a
+-- única entidade cujo dado (localização + preço agregado) vira público na
+-- comunidade de preços. Ver db/migrations/0011_comunidade.sql.
+CREATE TABLE IF NOT EXISTS estabelecimentos (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    nome_normalizado VARCHAR(120) NOT NULL,
+    nome_exibicao VARCHAR(100) NOT NULL,
+    bandeira VARCHAR(60) NULL,
+    lat DECIMAL(9,6) NOT NULL,
+    lng DECIMAL(9,6) NOT NULL,
+    criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_estabelecimentos_lat (lat),
+    INDEX idx_estabelecimentos_nome (nome_normalizado)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Postos de combustível: lista pessoal (por conta) de "onde eu costumo
 -- abastecer", com localização opcional e marcação de favorito. Não é
 -- compartilhado entre contas que dividem um veículo (ver
 -- veiculo_compartilhamentos) — cada colaborador mantém a própria lista,
 -- mesmo registrando no mesmo veículo. Ver db/migrations/0010_postos.sql.
+-- lat/lng/estabelecimento_id (0011) são opcionais: preenchidos quando o dono
+-- geolocaliza o posto ("usar minha localização"), ligando-o ao canônico.
 CREATE TABLE IF NOT EXISTS postos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     usuario_id INT UNSIGNED NOT NULL,
     nome VARCHAR(100) NOT NULL,
     localizacao VARCHAR(255) NULL,
+    lat DECIMAL(9,6) NULL,
+    lng DECIMAL(9,6) NULL,
+    estabelecimento_id INT UNSIGNED NULL,
     favorito TINYINT(1) NOT NULL DEFAULT 0,
     criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_postos_usuario
         FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
-    INDEX idx_postos_usuario (usuario_id)
+    CONSTRAINT fk_postos_estabelecimento
+        FOREIGN KEY (estabelecimento_id) REFERENCES estabelecimentos(id)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE,
+    INDEX idx_postos_usuario (usuario_id),
+    INDEX idx_postos_estabelecimento (estabelecimento_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS registros (
@@ -376,6 +407,34 @@ CREATE TABLE IF NOT EXISTS veiculo_passaportes (
         ON UPDATE CASCADE,
     UNIQUE KEY uq_veiculo_passaportes_veiculo (veiculo_id),
     UNIQUE KEY uq_veiculo_passaportes_token_hash (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Reportes de preço da comunidade: cada linha vem de um abastecimento REAL
+-- (preço = valor_pago / litros) de um usuário opt-in, nunca de input solto.
+-- usuario_id existe só pro k-anonimato (contar reportantes DISTINTOS) e
+-- anti-abuso — NUNCA sai no agregado. UNIQUE(registro_id) dá idempotência
+-- (replay da fila offline não duplica). Ver db/migrations/0011_comunidade.sql.
+CREATE TABLE IF NOT EXISTS precos_comunidade (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    estabelecimento_id INT UNSIGNED NOT NULL,
+    usuario_id INT UNSIGNED NOT NULL,
+    combustivel ENUM('Gasolina Comum', 'Gasolina Aditivada', 'Etanol', 'Diesel', 'GNV', 'Outro') NOT NULL,
+    preco DECIMAL(6,3) NOT NULL,
+    registro_id INT UNSIGNED NULL,
+    reportado_em DATE NOT NULL,
+    criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_preco_estabelecimento
+        FOREIGN KEY (estabelecimento_id) REFERENCES estabelecimentos(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_preco_usuario
+        FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_preco_registro
+        FOREIGN KEY (registro_id) REFERENCES registros(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    UNIQUE KEY uq_preco_registro (registro_id),
+    INDEX idx_preco_estab_comb (estabelecimento_id, combustivel, reportado_em),
+    CONSTRAINT chk_preco_positivo CHECK (preco > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Catálogo de modelos pra autopreencher tanque/peso/consumo de fábrica ao
