@@ -4,6 +4,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var status = document.getElementById('statusComunidade');
     var lista = document.getElementById('listaComunidade');
     var ultimaPos = null;
+    var csrf = lista.dataset.csrf || '';
+    var participa = lista.dataset.participa === '1';
 
     function fmtPreco(v) {
         return 'R$ ' + Number(v).toFixed(2).replace('.', ',');
@@ -19,6 +21,83 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function limpar(el) { while (el.firstChild) { el.removeChild(el.firstChild); } }
+
+    // Envia a confirmação de preço: tenta online; se a rede falhar, enfileira
+    // na fila offline (o Service Worker sincroniza quando a conexão voltar).
+    async function enviarConfirmacao(estabId, combustivel, precoStr) {
+        var payload = {
+            estabelecimento_id: estabId,
+            combustivel: combustivel,
+            preco: precoStr,
+            csrf_token: csrf
+        };
+        try {
+            var resp = await fetch('api/confirmar_preco.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            var data = await resp.json();
+            if (!resp.ok || !data.ok) { throw new Error(data.erro || 'Falha ao confirmar.'); }
+            return { ok: true };
+        } catch (e) {
+            if (e instanceof TypeError && window.PitstopOutbox) {
+                await window.PitstopOutbox.enfileirar('confirmacao_preco', payload, csrf);
+                return { ok: true, offline: true };
+            }
+            return { ok: false, erro: e.message };
+        }
+    }
+
+    // Editor inline de preço numa linha de combustível.
+    function abrirEditor(linha, precoSpan, estabId, combustivel, valorAtual) {
+        var editor = document.createElement('div');
+        editor.className = 'input-group input-group-sm';
+        editor.style.maxWidth = '150px';
+
+        var prefixo = document.createElement('span');
+        prefixo.className = 'input-group-text';
+        prefixo.textContent = 'R$';
+        editor.appendChild(prefixo);
+
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.inputMode = 'decimal';
+        input.className = 'form-control';
+        input.value = Number(valorAtual).toFixed(2).replace('.', ',');
+        editor.appendChild(input);
+
+        var ok = document.createElement('button');
+        ok.type = 'button';
+        ok.className = 'btn btn-success';
+        ok.innerHTML = '<i class="bi bi-check-lg"></i>';
+        editor.appendChild(ok);
+
+        precoSpan.classList.add('d-none');
+        linha.appendChild(editor);
+        input.focus();
+        input.select();
+
+        ok.addEventListener('click', async function () {
+            var valor = input.value.trim();
+            if (!valor) { return; }
+            ok.disabled = true;
+            ok.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+            var r = await enviarConfirmacao(estabId, combustivel, valor);
+            if (r.ok) {
+                precoSpan.textContent = fmtPreco(valor.replace(',', '.'));
+                precoSpan.classList.remove('d-none');
+                editor.remove();
+                if (r.offline) {
+                    precoSpan.title = 'Enviado offline — vai sincronizar quando houver conexão';
+                }
+            } else {
+                ok.disabled = false;
+                ok.innerHTML = '<i class="bi bi-check-lg"></i>';
+                alert(r.erro || 'Não foi possível confirmar o preço.');
+            }
+        });
+    }
 
     function cardPosto(posto) {
         var card = document.createElement('div');
@@ -66,11 +145,29 @@ document.addEventListener('DOMContentLoaded', function () {
             esq.appendChild(meta);
             linha.appendChild(esq);
 
+            var dir = document.createElement('div');
+            dir.className = 'd-flex align-items-center gap-2';
+
             var preco = document.createElement('span');
             preco.className = 'fw-bold';
             preco.textContent = fmtPreco(c.preco_mediano);
-            linha.appendChild(preco);
+            dir.appendChild(preco);
 
+            // Só quem participa pode confirmar preço (o servidor também exige).
+            if (participa) {
+                var editar = document.createElement('button');
+                editar.type = 'button';
+                editar.className = 'btn btn-sm btn-outline-secondary py-0 px-1';
+                editar.title = 'Confirmar o preço atual (estando no posto)';
+                editar.innerHTML = '<i class="bi bi-pencil"></i>';
+                editar.addEventListener('click', function () {
+                    if (linha.querySelector('.input-group')) { return; }
+                    abrirEditor(dir, preco, posto.estabelecimento_id, c.combustivel, c.preco_mediano);
+                });
+                dir.appendChild(editar);
+            }
+
+            linha.appendChild(dir);
             body.appendChild(linha);
         });
 
