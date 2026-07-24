@@ -7,9 +7,13 @@ declare(strict_types=1);
  * é o que aparece pro usuário no aviso de atualização (não é o CHANGELOG
  * técnico do README).
  */
-const APP_VERSION = '1.18.0';
+const APP_VERSION = '1.19.0';
 
 const APP_CHANGELOG = [
+    [
+        'versao'  => '1.19.0',
+        'resumo'  => 'Chegou a Comunidade de Preços: veja os postos mais baratos perto de você, com preços que a própria comunidade reporta. Pra participar (é opcional), ative em Minha Conta e marque a localização dos seus postos em "Meus Postos" (estando neles) — a partir daí, o preço dos seus abastecimentos entra no mapa de forma totalmente anônima. Os preços aparecem sempre como uma média do posto e só quando várias pessoas diferentes reportaram, pra proteger a privacidade de todo mundo. Você pode sair quando quiser, e seus dados saem junto.',
+    ],
     [
         'versao'  => '1.18.0',
         'resumo'  => 'Seis novidades: (1) Passaporte do Veículo — gere um link público (em Veículos) com o histórico completo do carro pra mostrar na hora de vender; (2) Compartilhar veículo — convide outra conta (ex.: cônjuge) pra registrar e ver os abastecimentos do mesmo carro; (3) Foto do comprovante — anexe a foto da nota ou da bomba em cada abastecimento ou despesa, funciona até offline; (4) Importar histórico — suba uma planilha CSV com abastecimentos antigos direto em Relatórios; (5) Postos favoritos — cadastre onde você costuma abastecer e compare o preço médio entre eles; (6) Comparação com a média — Relatórios agora mostra como seu consumo está em relação a outros veículos parecidos (sempre com dado anônimo e agregado, nunca de outra conta específica).',
