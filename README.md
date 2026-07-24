@@ -85,6 +85,18 @@ acompanhar consumo (km/l) e gastos. Acesse em **https://pitstop.morenadoaco.com.
   pra não misturar consumo de gasolina com etanol/diesel/GNV); sempre agregado — nunca mostra o
   consumo de nenhum outro veículo/conta individualmente, e só aparece com pelo menos 5 outros
   veículos no mesmo segmento
+- **Comunidade de preços** (opt-in, `comunidade.php`): mapa colaborativo "postos mais baratos perto
+  de você", alimentado pelo preço/litro dos abastecimentos que os usuários já registram. Entrega
+  "lista primeiro" — ordena os postos próximos por distância (ou pelo mais barato, filtrando por
+  combustível) usando a geolocalização do navegador, **sem tiles/geocoder externo** (nenhuma
+  dependência de terceiro em runtime, coerente com o modo offline). Participação é **opt-in
+  explícito** (Minha Conta, default desligado, com consentimento carimbado); o que sai pra fora é
+  **sempre a mediana anônima** por posto+combustível, com **k-anonimato** (só aparece com pelo menos
+  3 contas distintas reportando nos últimos 45 dias) — nunca revela quem reportou, quando por quem,
+  nem liga um preço a um veículo/conta. O usuário geolocaliza seus postos ("usar minha localização",
+  em Meus Postos), o que os liga a um **estabelecimento canônico** compartilhado (dedup por
+  proximidade ~60 m + nome normalizado, resolvendo "o mesmo posto cadastrado por 3 pessoas"). Sair
+  da comunidade apaga todos os reportes na hora
 - Conformidade com a LGPD: política de privacidade, aceite de consentimento obrigatório no
   cadastro/convite e exclusão definitiva da própria conta e dados (direito ao esquecimento)
 - Identidade visual própria (paleta laranja + teal, logo, favicons), com medidor (gauge) de
@@ -131,6 +143,7 @@ pitstop-br/
     ├── api/
     │   ├── registro.php    # POST idempotente (client_uuid) usado pela fila offline
     │   ├── lembrete.php    # POST idempotente (client_uuid) usado pela fila offline
+    │   ├── comunidade_precos.php  # GET: postos com preço agregado (mediana + k-anonimato) perto de uma coordenada
     │   └── versao.php      # versão + changelog em JSON (aviso de atualização)
     ├── assets/
     │   ├── css/brand.css   # identidade visual (paleta, header, bottom-nav, telas de auth)
@@ -165,7 +178,8 @@ pitstop-br/
     ├── veiculos.php / veiculo_editar.php / veiculo_excluir.php   # CRUD de veículos
     ├── veiculo_compartilhar.php / veiculo_convite.php   # convidar/remover colaborador de um veículo e aceite do convite
     ├── passaporte.php / passaporte_publico.php   # gerar/revogar o link público do veículo, e a página pública em si
-    ├── postos.php / posto_excluir.php   # cadastro/favoritos de postos de combustível
+    ├── postos.php / posto_excluir.php   # cadastro/favoritos de postos + geolocalização ("usar minha localização")
+    ├── comunidade.php   # mapa colaborativo (lista): postos mais baratos perto de você (opt-in)
     ├── importar.php   # importação de histórico via CSV (preview linha a linha, pular ou abortar em erro)
     └── foto.php   # serve a foto de comprovante de um registro (BLOB, escopado ao dono/colaborador)
 ```
@@ -197,6 +211,15 @@ pitstop-br/
   dono/veículo — só o agregado (média/percentil) sai da função, e um limiar mínimo de amostra (5
   outros veículos no mesmo segmento) evita que a "média" vire, na prática, o dado de uma conta
   específica quando a amostra é pequena demais
+- Comunidade de preços: mesmo rigor do benchmark. É **opt-in** (default desligado, com consentimento
+  carimbado em `usuarios.comunidade_aceite_em`); o preço vem de abastecimento real (nunca input
+  solto), com guarda de sanidade (R$/L fora de 0,50–30 é descartado) e idempotência por
+  `registro_id` (replay da fila offline não duplica). A função de agregação (`precosComunidadeProximos`)
+  só expõe a **mediana** por posto+combustível e exige **k-anonimato** (≥3 contas distintas nos
+  últimos 45 dias) — `usuario_id` existe só pra contar reportantes distintos e nunca sai no
+  agregado. Sair da comunidade apaga os reportes numa transação; a exclusão de conta os remove por
+  FK `ON DELETE CASCADE`. A geolocalização do aparelho só é capturada mediante ação explícita do
+  usuário no botão
 - Confirmação de e-mail: código de 6 dígitos, armazenado só como hash SHA-256 (nunca em texto
   plano), validade de 15 min, limite de tentativas e rate limit de reenvio; sem essa confirmação
   a conta não consegue logar
@@ -357,12 +380,16 @@ mesmo commit.
 ## Histórico de Versões
 
 > **Pendente de versão** (implementado e testado, aguardando o dono do projeto decidir quando dar
-> bump/lançar): seis funcionalidades novas — passaporte do veículo (link público read-only via
+> bump/lançar): sete funcionalidades novas — passaporte do veículo (link público read-only via
 > token), compartilhamento de veículo entre contas, foto de comprovante nos registros (com suporte
 > offline), importação de histórico via CSV, postos de combustível (favoritos + comparação de
-> preço médio) e benchmark anônimo de consumo. Ver `db/migrations/0007` a `0010` pro schema novo
-> (precisa ser aplicado manualmente antes do deploy, ver cada arquivo) e as seções acima
-> (Funcionalidades, Estrutura de pastas, Segurança aplicada) pro detalhe de cada uma.
+> preço médio), benchmark anônimo de consumo e a **comunidade de preços** (mapa colaborativo
+> opt-in "postos mais baratos perto de você", entrega "lista primeiro", com mediana anônima +
+> k-anonimato). Ver `db/migrations/0007` a `0011` pro schema novo (precisa ser aplicado manualmente
+> antes do deploy, ver cada arquivo) e as seções acima (Funcionalidades, Estrutura de pastas,
+> Segurança aplicada) pro detalhe de cada uma. A suíte de testes cobre a comunidade: 16 testes
+> unitários (normalização de nome, Haversine, mediana, validação de coordenada) e 15 de integração
+> (canonicalização, gating do opt-in, k-anonimato, backfill e revogação).
 
 | Versão | Data       | Descrição                                                                 |
 |--------|------------|-----------------------------------------------------------------------------|
