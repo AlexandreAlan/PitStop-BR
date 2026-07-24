@@ -7,6 +7,11 @@
 -- instalação nova a partir deste arquivo não subia o cadastro/login
 -- corretamente até essa correção.
 
+-- Garante que os dados de seed com acento (ex.: nomes de cidade em `cidades`)
+-- sejam interpretados como UTF-8 na carga, independentemente do charset
+-- padrão do cliente mysql (que em alguns ambientes é latin1 e duplo-codifica).
+SET NAMES utf8mb4;
+
 CREATE TABLE IF NOT EXISTS usuarios (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     nome VARCHAR(100) NOT NULL,
@@ -467,3 +472,48 @@ INSERT INTO modelos_veiculos (tipo, marca, modelo, ano_inicio, ano_fim, tanque_l
 ('Carro', 'Hyundai', 'HB20 1.0', 2020, NULL, 50.0, 1040, 12.0, 15.5),
 ('Carro', 'Toyota', 'Corolla 2.0', 2020, NULL, 50.0, 1330, 10.0, 13.5),
 ('Carro', 'Honda', 'Civic 2.0', 2017, 2021, 47.0, 1340, 9.5, 13.0);
+
+-- Catálogo curado de cidades (centro + raio) pras páginas públicas de preço
+-- por cidade — ver db/migrations/0013_cidades.sql. Seed estático, sem geocoder.
+CREATE TABLE IF NOT EXISTS cidades (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    slug VARCHAR(80) NOT NULL,
+    nome VARCHAR(80) NOT NULL,
+    uf CHAR(2) NOT NULL,
+    lat DECIMAL(9,6) NOT NULL,
+    lng DECIMAL(9,6) NOT NULL,
+    raio_km SMALLINT UNSIGNED NOT NULL DEFAULT 25,
+    UNIQUE KEY uq_cidades_slug (slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO cidades (slug, nome, uf, lat, lng, raio_km) VALUES
+('sao-paulo-sp', 'São Paulo', 'SP', -23.550500, -46.633300, 35),
+('rio-de-janeiro-rj', 'Rio de Janeiro', 'RJ', -22.906800, -43.172900, 35),
+('brasilia-df', 'Brasília', 'DF', -15.793900, -47.882800, 30),
+('salvador-ba', 'Salvador', 'BA', -12.977700, -38.501600, 30),
+('fortaleza-ce', 'Fortaleza', 'CE', -3.731900, -38.526700, 30),
+('belo-horizonte-mg', 'Belo Horizonte', 'MG', -19.916700, -43.934500, 30),
+('manaus-am', 'Manaus', 'AM', -3.119000, -60.021700, 25),
+('curitiba-pr', 'Curitiba', 'PR', -25.428400, -49.273300, 30),
+('recife-pe', 'Recife', 'PE', -8.047600, -34.877000, 30),
+('goiania-go', 'Goiânia', 'GO', -16.686900, -49.264800, 30),
+('belem-pa', 'Belém', 'PA', -1.455800, -48.490200, 25),
+('porto-alegre-rs', 'Porto Alegre', 'RS', -30.034600, -51.217700, 30),
+('guarulhos-sp', 'Guarulhos', 'SP', -23.454300, -46.533700, 20),
+('campinas-sp', 'Campinas', 'SP', -22.909900, -47.062600, 25),
+('sao-luis-ma', 'São Luís', 'MA', -2.530700, -44.306800, 25),
+('maceio-al', 'Maceió', 'AL', -9.649800, -35.708900, 25),
+('natal-rn', 'Natal', 'RN', -5.794500, -35.211000, 25),
+('campo-grande-ms', 'Campo Grande', 'MS', -20.469700, -54.620100, 25),
+('teresina-pi', 'Teresina', 'PI', -5.089200, -42.801600, 25),
+('joao-pessoa-pb', 'João Pessoa', 'PB', -7.119500, -34.845000, 25),
+('florianopolis-sc', 'Florianópolis', 'SC', -27.594900, -48.548200, 25),
+('vitoria-es', 'Vitória', 'ES', -20.315500, -40.312800, 25),
+('cuiaba-mt', 'Cuiabá', 'MT', -15.601400, -56.097900, 25),
+('aracaju-se', 'Aracaju', 'SE', -10.947200, -37.073100, 25),
+('porto-velho-ro', 'Porto Velho', 'RO', -8.761900, -63.903900, 25),
+('uberlandia-mg', 'Uberlândia', 'MG', -18.918600, -48.277200, 25),
+('ribeirao-preto-sp', 'Ribeirão Preto', 'SP', -21.177500, -47.810300, 25),
+('sorocaba-sp', 'Sorocaba', 'SP', -23.501500, -47.452600, 25),
+('juiz-de-fora-mg', 'Juiz de Fora', 'MG', -21.764200, -43.349600, 25),
+('londrina-pr', 'Londrina', 'PR', -23.310300, -51.162800, 25);
