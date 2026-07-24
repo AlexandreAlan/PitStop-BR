@@ -47,6 +47,9 @@ if (!$resultado['ok']) {
 $inserido = inserirRegistro($pdo, $resultado['valores'], $clientUuid);
 if ($inserido['novo']) {
     detectarAnomaliasRegistro($pdo, $usuario['id'], $resultado['valores'], $inserido['id']);
+    // Comunidade de preços: só age se a conta for opt-in e o posto usado
+    // estiver geolocalizado — caso contrário, não faz nada (ver a função).
+    registrarPrecoComunidadePorRegistro($pdo, $usuario['id'], $inserido['id']);
 }
 
 // Foto de comprovante: mesmo campo (foto_base64) do formulário clássico,
