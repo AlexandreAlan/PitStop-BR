@@ -37,6 +37,7 @@
             <li><a class="dropdown-item" href="conta.php"><i class="bi bi-person me-2"></i>Minha Conta</a></li>
             <li><a class="dropdown-item" href="convidar.php"><i class="bi bi-send me-2"></i>Convidar Pessoas</a></li>
             <li><a class="dropdown-item" href="postos.php"><i class="bi bi-signpost me-2"></i>Meus Postos</a></li>
+            <li><a class="dropdown-item" href="comunidade.php"><i class="bi bi-people me-2"></i>Comunidade de Preços</a></li>
             <li><a class="dropdown-item" href="importar.php"><i class="bi bi-upload me-2"></i>Importar Histórico</a></li>
             <li><a class="dropdown-item" href="combustivel.php"><i class="bi bi-fuel-pump me-2"></i>Etanol × Gasolina</a></li>
             <?php if (($usuarioLogado['role'] ?? null) === 'admin'): ?>
