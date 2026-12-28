@@ -6,7 +6,11 @@
 [![License: BSL 1.1](https://img.shields.io/badge/License-BSL%201.1-orange.svg)](LICENSE)
 
 Sistema web simples, focado em mobile, para registrar abastecimentos e manutenções de veículos e
-acompanhar consumo (km/l) e gastos. Acesse em **https://pitstop.igoldcell.com.br**.
+acompanhar consumo (km/l) e gastos.
+
+<p align="center">
+  <a href="https://pitstop.igoldcell.com.br/instalar.php"><strong>📲 Instalar no celular (Android ou iPhone)</strong></a>
+</p>
 
 <p align="center">
   <img src="docs/screenshots/dashboard.png" width="19%" alt="Painel principal com alertas inteligentes, meta do mês e conquistas" />
