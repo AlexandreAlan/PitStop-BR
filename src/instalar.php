@@ -27,7 +27,7 @@ require __DIR__ . '/includes/header.php';
         </div>
     </div>
     <p class="text-center text-muted small mb-1">App assinado</p>
-    <p class="text-center text-muted fingerprint-apk">SHA-256: D2:57:C8:5B:61:E9:3A:3E:C2:40:1A:D2:11:52:BD:F2:70:58:1E:F7:16:2B:FC:FF:40:DF:EB:DD:19:25:AB:47</p>
+    <p class="text-center text-muted fingerprint-apk">SHA-256: FD:26:E6:3C:A6:73:07:DB:A4:B3:A6:91:60:CF:13:F5:3A:2D:D9:11:0C:B2:1D:D5:80:BB:CD:25:E7:D3:29:92</p>
 </div>
 
 <div id="pane-pwa" class="pane-instalar">
