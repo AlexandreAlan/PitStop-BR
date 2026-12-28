@@ -2,11 +2,6 @@
 declare(strict_types=1);
 require_once __DIR__ . '/config/bootstrap.php';
 
-if (usuarioAtual() === null) {
-    require __DIR__ . '/includes/landing.php';
-    exit;
-}
-
 $usuario = exigirLogin();
 
 // Controla, em header.php, onde o aviso de atualização (#aviso-atualizacao)
