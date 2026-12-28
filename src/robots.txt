@@ -6,4 +6,4 @@ Allow: /precos_publico.php
 Disallow: /api/
 Disallow: /gerenciador.php
 
-Sitemap: https://pitstop.morenadoaco.com.br/sitemap.php
+Sitemap: https://pitstop.igoldcell.com.br/sitemap.php

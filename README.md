@@ -6,7 +6,7 @@
 [![License: BSL 1.1](https://img.shields.io/badge/License-BSL%201.1-orange.svg)](LICENSE)
 
 Sistema web simples, focado em mobile, para registrar abastecimentos e manutenções de veículos e
-acompanhar consumo (km/l) e gastos. Acesse em **https://pitstop.morenadoaco.com.br**.
+acompanhar consumo (km/l) e gastos. Acesse em **https://pitstop.igoldcell.com.br**.
 
 <p align="center">
   <img src="docs/screenshots/dashboard.png" width="19%" alt="Painel principal com alertas inteligentes, meta do mês e conquistas" />
@@ -285,9 +285,9 @@ Pra enviar convites por e-mail, defina no `.env` (raiz do projeto, gitignored):
 SMTP_HOST=smtp.exemplo.com
 SMTP_PORT=465
 SMTP_SECURE=true
-SMTP_USER=noreply@pitstop.morenadoaco.com.br
+SMTP_USER=noreply@pitstop.igoldcell.com.br
 SMTP_PASS=...
-SMTP_FROM=PitStop BR <noreply@pitstop.morenadoaco.com.br>
+SMTP_FROM=PitStop BR <noreply@pitstop.igoldcell.com.br>
 ```
 
 Sem essas variáveis, o convite continua sendo gerado no banco normalmente, mas o e-mail não é
@@ -317,7 +317,7 @@ registrando os lembretes vencidos sem enviar nada (nenhum erro, só não notific
 Convite e redefinição de senha mandam um link absoluto por e-mail. Defina no `.env`:
 
 ```
-APP_URL=https://pitstop.morenadoaco.com.br
+APP_URL=https://pitstop.igoldcell.com.br
 ```
 
 Sem essa variável, o link é montado a partir do `Host` da requisição (fallback só pra
@@ -415,6 +415,7 @@ mesmo commit.
 
 | Versão | Data       | Descrição                                                                 |
 |--------|------------|-----------------------------------------------------------------------------|
+| 1.22.1 | 2026-12-27 | **Migração de domínio**: `pitstop.morenadoaco.com.br` venceu e não foi renovado; produção volta a rodar em `pitstop.igoldcell.com.br` (novo deploy, Docker Compose, Caddy com Let's Encrypt). Referências ao domínio antigo trocadas no `README`, `robots.txt`/sitemap, `instalar.php` e no fallback de `VAPID_SUBJECT`. Nenhuma mudança de schema ou de código de negócio |
 | 1.22.0 | 2026-07-24 | **Três funcionalidades novas (sem schema/migração — só agregam dados que já existem)**: (1) **Retrospectiva anual ("Wrapped")** (`retrospectiva.php`, `calcularRetrospectiva()`) — resumo compartilhável do ano (gasto + variação, km, litros, km/l, mês top, categorias) somando todos os veículos, com Web Share API; (2) **Calculadora de custo de viagem** (`viagem.php`) — litros/custo por distância (digitada ou entre duas cidades via Haversine no cliente), consumo e preço prefixados (`mediaPrecoLitroUsuario()`); (3) **Previsão de manutenção** (`manutencao.php`, `preverManutencao()`) — o ritmo de uso (km/mês) prevê a data dos lembretes por km, com gasto de manutenção 12m e sugestões por tipo. 9 testes de integração novos (suíte em 222) |
 | 1.21.0 | 2026-07-24 | **Comunidade de preços (Fase 3)**: páginas PÚBLICAS de preço por cidade (SEO/aquisição). Catálogo curado `cidades` (30 cidades, centro + raio, `db/migrations/0013`, seed com `SET NAMES utf8mb4` pra não manglear acento). `precos.php` (diretório) e `precos_publico.php?cidade=<slug>` (sem login, server-rendered, mesma agregação k-anonimizada, CTA de cadastro), `sitemap.php` + `robots.txt` pra indexação, `header.php` com meta description/canonical/OG. Config: `APP_URL` setada no `.env` (canonical/sitemap absolutos + hardening de host-header). 5 testes de integração novos |
 | 1.20.0 | 2026-07-24 | **Comunidade de preços (Fase 2)**: backfill dos abastecimentos recentes ao entrar na comunidade (`backfillPrecosComunidade`), confirmação de preço em 1 toque (`api/confirmar_preco.php` + editor inline, offline, rate-limit e dedup por posto/combustível/dia, coluna `origem` na `db/migrations/0012`) e selo de gamificação "Colaborador da Comunidade" (≥5 reportes). 9 testes de integração novos |

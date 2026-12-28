@@ -21,7 +21,7 @@ function obterWebPush(): ?WebPush
 
     return new WebPush([
         'VAPID' => [
-            'subject'    => (string) (getenv('VAPID_SUBJECT') ?: 'mailto:contato@pitstop.morenadoaco.com.br'),
+            'subject'    => (string) (getenv('VAPID_SUBJECT') ?: 'mailto:contato@pitstop.igoldcell.com.br'),
             'publicKey'  => $public,
             'privateKey' => $private,
         ],
