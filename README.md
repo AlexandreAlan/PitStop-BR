@@ -297,10 +297,16 @@ TLS implícito (porta 465) ou STARTTLS (porta 587) com `AUTH LOGIN`.
 ## Configuração de notificações push (VAPID)
 
 Pra ativar a notificação push dos lembretes, gere um par de chaves VAPID (uma vez só, por
-ambiente) e defina no `.env`:
+ambiente) e defina no `.env`. A versão instalada do `minishlink/web-push` não traz um binário
+`vendor/bin/web-push-vapid-gen` — gere chamando `VAPID::createVapidKeys()` direto:
 
 ```bash
-docker run --rm -v "$(pwd)/src:/app" -w /app composer:2 exec vendor/bin/web-push-vapid-gen
+docker run --rm -v "$(pwd)/src:/app" -w /app composer:2 php -r '
+require "vendor/autoload.php";
+$k = Minishlink\WebPush\VAPID::createVapidKeys();
+echo "VAPID_PUBLIC_KEY=" . $k["publicKey"] . PHP_EOL;
+echo "VAPID_PRIVATE_KEY=" . $k["privateKey"] . PHP_EOL;
+'
 ```
 
 ```
