@@ -36,7 +36,7 @@ require __DIR__ . '/includes/header.php';
         <div class="card-body p-3">
             <h2 class="h6 text-muted mb-2">Instalar como PWA (sem APK)</h2>
             <ol class="small mb-0 ps-3">
-                <li class="mb-2">Abra <code>pitstop.igoldcell.com.br</code> no <strong>Chrome</strong> (Android) ou <strong>Safari</strong> (iPhone).</li>
+                <li class="mb-2">Abra <code><?= h((string) preg_replace('#^https?://#', '', baseUrl())) ?></code> no <strong>Chrome</strong> (Android) ou <strong>Safari</strong> (iPhone).</li>
                 <li class="mb-2"><strong>Android:</strong> menu <i class="bi bi-three-dots-vertical"></i> → <strong>Adicionar à tela inicial</strong> / <strong>Instalar app</strong>.</li>
                 <li class="mb-2"><strong>iPhone:</strong> botão <strong>Compartilhar</strong> <i class="bi bi-box-arrow-up"></i> → <strong>Adicionar à Tela de Início</strong>.</li>
                 <li>Vira um ícone em tela cheia, igual a um app.</li>

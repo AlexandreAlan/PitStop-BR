@@ -75,7 +75,13 @@ App disponível em `http://127.0.0.1:8033` (atrás de proxy reverso com TLS em p
 |---|---|
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envio de convites e recuperação de senha por e-mail |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Notificação push dos lembretes |
-| `APP_URL` | URL fixa usada nos links enviados por e-mail |
+| `APP_URL` | Endereço do site, com `https://`. É o único lugar onde ele fica |
+
+O `.env` fica só na máquina e nunca vai pro Git. Comece copiando o modelo: `cp .env.example .env`.
+
+**Trocar o endereço do site:** mude só a linha `APP_URL` do `.env` e rode `docker compose up -d`. Links de
+e-mail, convites, passaporte, `robots.txt`, sitemap e página de instalação passam a usar o novo. O DNS e o
+proxy precisam apontar pro endereço novo, e o APK tem que ser gerado de novo, porque leva o endereço dentro dele.
 
 Sem essas variáveis o app funciona normalmente, só com essas funcionalidades desativadas. As chaves
 VAPID são geradas uma vez por ambiente:
